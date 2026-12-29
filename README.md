@@ -20,6 +20,19 @@
 
 第一版用 Kotlin + Android Canvas 直接跑通练习循环，不依赖 Godot 或 WebView。相机分析在单独的执行器中运行，繁忙时只保留最新帧。
 
+## 发布安卓 APK
+
+在仓库的 **Settings → Secrets and variables → Actions** 添加发布签名所需的 repository secrets：
+
+| Secret | 内容 |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | 发布用 keystore 文件的 Base64 内容 |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore 密码 |
+| `ANDROID_KEY_ALIAS` | 发布密钥的别名 |
+| `ANDROID_KEY_PASSWORD` | 发布密钥的密码 |
+
+在 **Actions → Publish Android APK → Run workflow** 选择 `main` 并运行。流程检出当时最新的 `main`，构建并验证签名后的 `shuttle-motion-release.apk`，再发布到 [GitHub Releases](https://github.com/gongpx20069/shuttle-motion/releases)。不会发布 debug 包。后续发布要使用同一把签名密钥，手机才能覆盖安装；请在仓库外妥善备份 keystore。
+
 ## 参考与许可
 
 - [MediaPipe 官方 Android 姿态示例](https://github.com/google-ai-edge/mediapipe-samples/tree/main/examples/pose_landmarker/android)：Apache-2.0，参考相机与姿态识别集成。

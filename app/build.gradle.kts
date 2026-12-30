@@ -1,5 +1,8 @@
 import java.net.URI
 import java.security.MessageDigest
+import javax.inject.Inject
+import org.gradle.api.file.ArchiveOperations
+import org.gradle.api.file.FileSystemOperations
 
 plugins {
     id("com.android.application") version "9.1.1"
@@ -24,6 +27,58 @@ abstract class PreparePoseModel : DefaultTask() {
     }
 }
 
+abstract class PrepareRallyGame @Inject constructor(
+    private val archives: ArchiveOperations,
+    private val files: FileSystemOperations,
+) : DefaultTask() {
+    @get:Input abstract val revision: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val adapter: RegularFileProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun prepare() {
+        val ref = revision.get()
+        val root = "BadmintonWorld-Play-$ref"
+        val zip = temporaryDir.resolve("upstream.zip")
+        val connection = URI("https://codeload.github.com/Bearcoder6/BadmintonWorld-Play/zip/$ref")
+            .toURL().openConnection().apply {
+                connectTimeout = 30_000
+                readTimeout = 60_000
+            }
+        val bytes = connection.getInputStream().use { it.readBytes() }
+        check(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } == sha256.get()) {
+            "RALLY 21 archive checksum mismatch."
+        }
+        zip.writeBytes(bytes)
+        val game = assets.dir("rally21").get().asFile
+        val bundlePath = "assets/index-B9espSh7.js"
+        val upstream = archives.zipTree(zip)
+        files.sync {
+            from(upstream) {
+                include("$root/**")
+                exclude("$root/.nojekyll", "$root/$bundlePath")
+                includeEmptyDirs = false
+                eachFile { relativePath = RelativePath(true, *relativePath.segments.drop(1).toTypedArray()) }
+            }
+            into(game)
+        }
+        check(game.resolve("credits.txt").isFile &&
+            game.resolve("index.html").readText().contains("./$bundlePath")) {
+            "Unexpected RALLY 21 release layout; the motion adapter needs to be updated."
+        }
+        val original = upstream.matching { include("$root/$bundlePath") }.singleFile
+        game.resolve(bundlePath).writeText(original.readText() + "\n;\n" + adapter.get().asFile.readText())
+    }
+}
+
+val prepareRallyGame = tasks.register<PrepareRallyGame>("prepareRallyGame") {
+    revision.set("c23cec2f1ff3cbaa71066ac49591d2b00078b415")
+    sha256.set("702d45354bf66b91e20600863f9f2d9895dfcff8f086be7482542982f341567d")
+    adapter.set(layout.projectDirectory.file("rally21-motion.js"))
+    assets.set(layout.buildDirectory.dir("generated/rally-assets"))
+}
+
 val preparePoseModel = tasks.register<PreparePoseModel>("preparePoseModel") {
     url.set("https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite/resolve/105f65fd3484e46a25fe517a3722932d4392083c/pose_landmarker_lite.task")
     sha256.set("59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a")
@@ -38,19 +93,21 @@ android {
         applicationId = "org.shuttlemotion"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 }
 
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(preparePoseModel, PreparePoseModel::assets)
+    variant.sources.assets?.addGeneratedSourceDirectory(prepareRallyGame, PrepareRallyGame::assets)
 }
 
 dependencies {
     implementation("androidx.activity:activity:1.10.1")
     implementation("androidx.camera:camera-camera2:1.4.2")
     implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.mediapipe:tasks-vision:0.10.21")
     testImplementation("junit:junit:4.13.2")
 }

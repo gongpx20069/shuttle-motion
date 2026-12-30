@@ -12,7 +12,6 @@ import android.view.KeyEvent
 import android.view.Surface
 import android.view.WindowManager
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -24,6 +23,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -39,17 +39,18 @@ class MainActivity : ComponentActivity() {
     private val detector = StrokeDetector()
     private var landmarker: PoseLandmarker? = null
     private var lastTimestamp = -1L
+    private var lastTracked: Boolean? = null
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
     @Volatile private var generation = 0
     @Volatile private var leftHanded = false
     private var cameraEnabled = false
-    private lateinit var court: CourtView
+    private lateinit var court: RallyView
     private lateinit var status: TextView
     private lateinit var cameraButton: Button
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) enableCamera() else status.text = "Camera permission denied. Tap Push, Lift or Smash to play."
+        if (granted) enableCamera() else status.text = "未授予相机权限，可继续触屏挥拍"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,40 +63,38 @@ class MainActivity : ComponentActivity() {
         }
 
         leftHanded = savedInstanceState?.getBoolean("left") ?: false
-        court = CourtView(this)
         status = TextView(this).apply {
-            text = "Tap Camera for motion control, or use the stroke buttons."
+            text = "自由练习支持体感；也可直接触屏挥拍"
             textSize = 14f
             setTextColor(0xffe6f4f1.toInt())
         }
-        val root = FrameLayout(this)
-        root.addView(court)
-        val controls = LinearLayout(this).apply {
+        court = RallyView(this) { status.text = it }
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            setBackgroundColor(0xff102229.toInt())
         }
-        val row = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        cameraButton = button("Camera") {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        cameraButton = button("开启体感") {
             when {
-                cameraEnabled -> disableCamera("Camera off. Stroke buttons are still available.")
+                cameraEnabled -> disableCamera("体感已关闭，可继续触屏挥拍")
                 ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ->
                     enableCamera()
                 else -> permission.launch(Manifest.permission.CAMERA)
             }
         }
         row.addView(cameraButton)
-        row.addView(button(if (leftHanded) "Hand: Left" else "Hand: Right") { button ->
+        row.addView(button(if (leftHanded) "左手" else "右手") { button ->
             leftHanded = !leftHanded
-            button.text = if (leftHanded) "Hand: Left" else "Hand: Right"
+            button.text = if (leftHanded) "左手" else "右手"
         })
-        Stroke.entries.forEach { stroke ->
-            row.addView(button(stroke.name.lowercase().replaceFirstChar { it.uppercase() }) { court.stroke(stroke) })
+        row.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(row)
+        root.addView(court, LinearLayout.LayoutParams(-1, 0, 1f))
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bounds = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            insets
         }
-        controls.addView(status)
-        controls.addView(row)
-        root.addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            bottomMargin = (8 * resources.displayMetrics.density).toInt()
-        })
         setContentView(root)
     }
 
@@ -108,8 +107,8 @@ class MainActivity : ComponentActivity() {
     private fun enableCamera() {
         val session = ++generation
         cameraEnabled = true
-        cameraButton.text = "Camera off"
-        status.text = "Starting camera..."
+        cameraButton.text = "关闭体感"
+        status.text = "正在启动相机…"
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             if (session != generation) return@addListener
@@ -125,7 +124,10 @@ class MainActivity : ComponentActivity() {
                 provider = cameraProvider
                 analysis = analyzer
                 var previousHand = leftHanded
-                worker.execute { detector.reset() }
+                worker.execute {
+                    detector.reset()
+                    lastTracked = null
+                }
                 analyzer.setAnalyzer(worker) { frame ->
                     frame.use {
                         if (session != generation) return@setAnalyzer
@@ -179,18 +181,21 @@ class MainActivity : ComponentActivity() {
             detector.reset()
             null
         }
-        runOnUiThread {
-            if (session != generation) return@runOnUiThread
-            val label = if (tracked) "Tracking on device" else "Face the phone with both shoulders and your hitting wrist in view."
-            if (status.text != label) status.text = label
-            if (stroke != null && left == leftHanded) court.stroke(stroke)
+        val trackingChanged = tracked != lastTracked
+        lastTracked = tracked
+        if (trackingChanged || stroke != null) {
+            runOnUiThread {
+                if (session != generation) return@runOnUiThread
+                if (trackingChanged) status.text = if (tracked) "体感就绪 · 自由练习" else "请面向手机，让双肩和挥拍手入镜"
+                if (stroke != null && left == leftHanded) court.swing(stroke)
+            }
         }
     }
 
     private fun cameraError(session: Int, error: Exception) {
         Log.e("ShuttleMotion", "Camera pose tracking failed", error)
         runOnUiThread {
-            if (session == generation) disableCamera("Camera unavailable. Use the stroke buttons.")
+            if (session == generation) disableCamera("相机不可用，请用触屏挥拍")
         }
     }
 
@@ -200,7 +205,7 @@ class MainActivity : ComponentActivity() {
         analysis?.let { provider?.unbind(it) }
         analysis = null
         provider = null
-        cameraButton.text = "Camera"
+        cameraButton.text = "开启体感"
         status.text = message
     }
 
@@ -211,7 +216,7 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_3 -> Stroke.SMASH
             else -> return super.onKeyDown(keyCode, event)
         }
-        if (event.repeatCount == 0) court.stroke(stroke)
+        if (event.repeatCount == 0) court.swing(stroke)
         return true
     }
 
@@ -221,13 +226,25 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        if (cameraEnabled) disableCamera("Camera paused. Tap Camera to resume.")
+        if (cameraEnabled) disableCamera("体感已暂停，点开启体感恢复")
         super.onStop()
+    }
+
+    override fun onPause() {
+        court.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        court.onResume()
     }
 
     override fun onDestroy() {
         worker.execute { landmarker?.close() }
         worker.shutdown()
+        (court.parent as? LinearLayout)?.removeView(court)
+        court.destroy()
         super.onDestroy()
     }
 }

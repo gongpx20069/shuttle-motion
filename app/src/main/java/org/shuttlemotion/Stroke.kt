@@ -3,13 +3,6 @@ package org.shuttlemotion
 import kotlin.math.abs
 
 internal enum class Stroke { PUSH, LIFT, SMASH }
-internal enum class Feed { NET_HIGH, NET_LOW, OVERHEAD }
-
-internal fun Feed.accepts(stroke: Stroke) = when (this) {
-    Feed.NET_HIGH -> stroke == Stroke.PUSH
-    Feed.NET_LOW -> stroke == Stroke.LIFT
-    Feed.OVERHEAD -> stroke == Stroke.SMASH
-}
 
 // Position relative to the hitting shoulder, in shoulder widths; Y increases downwards.
 internal data class Wrist(val x: Float, val y: Float, val ms: Long)

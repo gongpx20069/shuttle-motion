@@ -1,24 +1,24 @@
 # Shuttle Motion
 
-开源安卓体感羽毛球练习原型。手机前摄追踪持拍手，游戏画面可以通过手机系统镜像到电视。游戏无网络权限，摄像头画面不保存、不上传，也不会出现在游戏画面上。
+安卓体感羽毛球，基于 Bearcoder6 的 [《最后一拍 RALLY 21》](https://github.com/Bearcoder6/BadmintonWorld-Play)，其游戏和美术也是本项目的灵感来源。经作者授权进行体感改编并分发安卓 APK。手机前摄在本地追踪挥拍，画面可以通过系统镜像到电视；相机视频不保存、不上传，也不会出现在投屏画面上。
 
 ## 开始练习
 
-横放手机，固定在电视附近，前摄朝向自己。点 **Camera** 并授权，确保两肩和挥拍手都入镜。左撇子可以切换 **Hand**。等到 **SWING NOW** 时做对应动作：
+横放手机，固定在电视附近，前摄朝向自己。进入 **自由练习**，点 **开启体感** 并授权，确保两肩和挥拍手都入镜。可以在顶栏切换惯用手，按来球时机挥拍：
 
 | 提示 | 体感输入 |
 | --- | --- |
-| **Push / 推** | 肩下在身前短促横送 |
-| **Lift / 挑** | 挥拍手从低处向上 |
-| **Smash / 杀** | 从头顶上方向前下方挥 |
+| **推** | 肩下在身前短促横送 |
+| **挑** | 挥拍手从低处向上 |
+| **杀** | 从头顶上方向前下方挥 |
 
-不需要真球拍；确保周围有空间。不打开摄像头也能用屏幕按钮或键盘 `1` / `2` / `3` 练习。手势是为单摄像头设计的游戏输入，不是专业动作评分。吊球不在此版范围。系统投屏的兼容性与延迟因设备而异，本项目没有内置 Cast 接收端。
+不需要真球拍；确保周围有空间。原版触屏操作和模式仍然可用；自由练习也可用键盘 `1` / `2` / `3` 测试体感入口。手势是游戏输入，不是专业动作评分；实际球路由原游戏根据来球决定。吊球没有额外体感手势。系统投屏的兼容性与延迟因设备而异，本项目没有内置 Cast 接收端。
 
 ## 构建
 
-需要 JDK 17+、Android SDK 36。在 Android Studio 打开项目，或运行 `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest`（macOS/Linux 使用 `./gradlew`）。首次构建需要联网下载依赖和校验 Lite 模型，模型随后打进 APK；运行不需要下载。APK 位于 `app/build/outputs/apk/debug/`。最低 Android 7.0。
+需要 JDK 17+、Android SDK 36。在 Android Studio 打开项目，或运行 `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest`（macOS/Linux 使用 `./gradlew`）。首次构建会下载、校验固定版本的原版试玩包与 Lite 模型，然后将它们打包进 APK；游戏运行不需要联网。APK 位于 `app/build/outputs/apk/debug/`。最低 Android 7.0，设备上的 Android System WebView 需要支持 WebGL 2。
 
-第一版用 Kotlin + Android Canvas 直接跑通练习循环，不依赖 Godot 或 WebView。相机分析在单独的执行器中运行，繁忙时只保留最新帧。
+安卓层用 Kotlin、CameraX 和 MediaPipe 跟踪挥拍，在独立线程中只处理最新帧；WebView 离线运行原版游戏，只接收离散的挥拍指令。补丁由 `app/rally21-motion.js` 提供，不绕过原游戏对出拍时机的判断。
 
 ## 发布安卓 APK
 
@@ -28,9 +28,6 @@
 
 - [MediaPipe 官方 Android 姿态示例](https://github.com/google-ai-edge/mediapipe-samples/tree/main/examples/pose_landmarker/android)：Apache-2.0，参考相机与姿态识别集成。
 - [Pose Landmarker Lite 模型](https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite)：Apache-2.0，构建时下载并打包。
-- [Capsule Badminton](https://github.com/mahjerion/Capsule-Badminton)：MIT，参考球员站位如何影响球路，以及推、挑、杀等球路的设计。
-- [svetlyobg/badminton](https://github.com/svetlyobg/badminton)：MIT，参考羽球空气阻力、球网碰撞和落点物理。两个羽毛球项目的代码和素材都未引入本仓库。
-- [Godot 官方示例](https://github.com/godotengine/godot-demo-projects)：MIT，后续 3D 球场和角色动画的参考，当前没有引入。
 - [世界羽联 Shuttle Time 教学手册](https://shuttletime.bwfbadminton.com/teacher-manual)：动作参考，不随游戏分发。
 
-项目代码采用 [Apache-2.0](LICENSE)。没有使用《最后一拍》的代码或素材。
+本仓库自研的安卓体感层和适配器采用 [Apache-2.0](LICENSE)。该许可不覆盖《最后一拍》的游戏代码或美术；原版内容不纳入本仓库源码，APK 保留原版的 [版权与第三方声明](https://bearcoder6.github.io/BadmintonWorld-Play/credits.txt)。发布衍生版本请自行取得相应授权。

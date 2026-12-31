@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
         leftHanded = savedInstanceState?.getBoolean("left") ?: false
         showPreview = savedInstanceState?.getBoolean("showPreview") ?: true
         status = TextView(this).apply {
-            text = "自由练习支持体感；也可直接触屏挥拍"
+            text = "单打和自由练习支持体感，也可触屏挥拍"
             textSize = 14f
             setTextColor(0xffe6f4f1.toInt())
         }
@@ -264,7 +264,7 @@ class MainActivity : ComponentActivity() {
         if (trackingChanged || stroke != null) {
             runOnUiThread {
                 if (session != generation) return@runOnUiThread
-                if (trackingChanged) status.text = if (tracked) "体感就绪 · 自由练习" else "请面向手机，让双肩和挥拍手入镜"
+                if (trackingChanged) status.text = if (tracked) "体感就绪 · 请在对手出球后挥拍" else "请面向手机，让双肩和挥拍手入镜"
                 if (previewVisible && previewVersion == previewGeneration && left == leftHanded) {
                     preview.showStatus(when (stroke) {
                         Stroke.PUSH -> "识别到：推"
@@ -273,7 +273,20 @@ class MainActivity : ComponentActivity() {
                         null -> if (tracked) "已追踪" else "未追踪 · 请站入画面"
                     })
                 }
-                if (stroke != null && left == leftHanded) court.swing(stroke)
+                if (stroke != null && left == leftHanded) {
+                    court.swing(stroke) { result ->
+                        if (session != generation || left != leftHanded) return@swing
+                        status.text = when (result) {
+                            "queued" -> "游戏已接收挥拍"
+                            "waiting" -> "识别到挥拍 · 等待对手出球"
+                            "timing" -> "未出拍 · 请在对手出球后挥拍"
+                            "no-game" -> "已识别挥拍 · 请先开始一局"
+                            "unsupported" -> "当前模式不支持体感 · 请试单打或自由练习"
+                            "blocked" -> "游戏暂不接收挥拍 · 请继续比赛或松开触屏"
+                            else -> "游戏尚未准备好接收体感"
+                        }
+                    }
+                }
             }
         }
     }
@@ -321,6 +334,7 @@ class MainActivity : ComponentActivity() {
     private fun disableCamera(message: String) {
         generation++
         cameraEnabled = false
+        court.cancelSwing()
         updatePreview()
         cameraState?.removeObservers(this)
         cameraState = null

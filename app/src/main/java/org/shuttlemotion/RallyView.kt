@@ -12,6 +12,7 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 
 internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(context) {
+    private var swingGeneration = 0
     private val loader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
@@ -40,8 +41,29 @@ internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(
         loadUrl("https://$HOST/assets/rally21/index.html")
     }
 
-    fun swing(stroke: Stroke) {
-        evaluateJavascript("globalThis.shuttleMotionSwing?.('${stroke.name}')", null)
+    fun swing(stroke: Stroke, onResult: (String) -> Unit = {}) {
+        val generation = ++swingGeneration
+        evaluateJavascript("globalThis.shuttleMotionSwing?.('${stroke.name}')") { reply ->
+            if (generation != swingGeneration) return@evaluateJavascript
+            val result = reply.trim('"')
+            onResult(result)
+            if (result == "waiting") {
+                postDelayed({
+                    if (generation == swingGeneration) {
+                        evaluateJavascript("globalThis.shuttleMotionResult?.()") { outcome ->
+                            if (generation == swingGeneration) {
+                                onResult(outcome.trim('"').takeUnless { it == "null" } ?: "timing")
+                            }
+                        }
+                    }
+                }, 400)
+            }
+        }
+    }
+
+    fun cancelSwing() {
+        swingGeneration++
+        evaluateJavascript("globalThis.shuttleMotionCancel?.()", null)
     }
 
     private fun isGameUrl(uri: Uri) =

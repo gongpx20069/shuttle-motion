@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -29,6 +30,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.LiveData
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
@@ -46,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private var lastTracked: Boolean? = null
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
+    private var cameraState: LiveData<CameraState>? = null
     @Volatile private var generation = 0
     @Volatile private var leftHanded = false
     @Volatile private var previewGeneration = 0
@@ -155,6 +158,10 @@ class MainActivity : ComponentActivity() {
             if (session != generation) return@addListener
             try {
                 val cameraProvider = future.get()
+                if (!cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                    disableCamera("没有检测到前置相机，可继续触屏挥拍")
+                    return@addListener
+                }
                 val analyzer = ImageAnalysis.Builder()
                     .setTargetRotation(court.display?.rotation ?: Surface.ROTATION_0)
                     .setResolutionSelector(ResolutionSelector.Builder()
@@ -178,25 +185,46 @@ class MainActivity : ComponentActivity() {
                                 detector.reset()
                                 previousHand = hand
                             }
-                            analyze(frame, session, hand)
+                            val tracker = try {
+                                landmarker ?: PoseLandmarker.createFromOptions(this,
+                                    PoseLandmarker.PoseLandmarkerOptions.builder()
+                                        .setBaseOptions(BaseOptions.builder().setModelAssetPath("pose_landmarker_lite.task").build())
+                                        .setRunningMode(RunningMode.VIDEO)
+                                        .build()).also { landmarker = it }
+                            } catch (error: RuntimeException) {
+                                cameraError(session, "体感模型初始化失败", error)
+                                return@setAnalyzer
+                            } catch (error: LinkageError) {
+                                cameraError(session, "设备无法加载体感组件", error)
+                                return@setAnalyzer
+                            }
+                            analyze(frame, session, hand, tracker)
                         } catch (error: RuntimeException) {
-                            cameraError(session, error)
+                            cameraError(session, "相机画面识别失败", error)
                         }
                     }
                 }
-                cameraProvider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analyzer)
+                val camera = cameraProvider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analyzer)
+                val stateUpdates = camera.cameraInfo.cameraState
+                cameraState = stateUpdates
+                stateUpdates.observe(this) { state ->
+                    if (session != generation) return@observe
+                    val error = state.error ?: return@observe
+                    val message = when (error.code) {
+                        CameraState.ERROR_CAMERA_IN_USE, CameraState.ERROR_MAX_CAMERAS_IN_USE ->
+                            "相机被占用，请关闭其他相机应用后重试"
+                        CameraState.ERROR_CAMERA_DISABLED -> "相机已被系统停用，请检查系统相机访问开关"
+                        else -> "前置相机启动失败（相机错误 ${error.code}）"
+                    }
+                    cameraError(session, message, error.cause)
+                }
             } catch (error: Exception) {
-                cameraError(session, error)
+                cameraError(session, "前置相机启动失败", error)
             }
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun analyze(frame: ImageProxy, session: Int, left: Boolean) {
-        val tracker = landmarker ?: PoseLandmarker.createFromOptions(this,
-            PoseLandmarker.PoseLandmarkerOptions.builder()
-                .setBaseOptions(BaseOptions.builder().setModelAssetPath("pose_landmarker_lite.task").build())
-                .setRunningMode(RunningMode.VIDEO)
-                .build()).also { landmarker = it }
+    private fun analyze(frame: ImageProxy, session: Int, left: Boolean, tracker: PoseLandmarker) {
         val bitmap = frame.toBitmap()
         val rotation = frame.imageInfo.rotationDegrees
         val upright = if (rotation == 0) bitmap else Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
@@ -280,10 +308,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun cameraError(session: Int, error: Exception) {
-        Log.e("ShuttleMotion", "Camera pose tracking failed", error)
+    private fun cameraError(session: Int, message: String, error: Throwable?) {
+        Log.e("ShuttleMotion", message, error)
         runOnUiThread {
-            if (session == generation) disableCamera("相机不可用，请用触屏挥拍")
+            if (session == generation) disableCamera(message)
         }
     }
 
@@ -291,6 +319,8 @@ class MainActivity : ComponentActivity() {
         generation++
         cameraEnabled = false
         updatePreview()
+        cameraState?.removeObservers(this)
+        cameraState = null
         analysis?.let { provider?.unbind(it) }
         analysis = null
         provider = null

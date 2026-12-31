@@ -93,9 +93,11 @@ android {
         applicationId = "org.shuttlemotion"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
     }
+
+    androidResources.noCompress.add("task")
 }
 
 androidComponents.onVariants { variant ->
@@ -108,6 +110,6 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.4.2")
     implementation("androidx.camera:camera-lifecycle:1.4.2")
     implementation("androidx.webkit:webkit:1.12.1")
-    implementation("com.google.mediapipe:tasks-vision:0.10.21")
+    implementation("com.google.mediapipe:tasks-vision:0.10.32")
     testImplementation("junit:junit:4.13.2")
 }

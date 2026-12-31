@@ -55,6 +55,9 @@ class MainActivity : ComponentActivity() {
     @Volatile private var previewVisible = false
     private var showPreview = true
     private var lastPreviewMs = -100L
+    private var fpsStart = 0L
+    private var fpsFrames = 0
+    private var analysisFps = 0
     private val previewPending = AtomicBoolean()
     private var cameraEnabled = false
     private lateinit var court: RallyView
@@ -175,6 +178,9 @@ class MainActivity : ComponentActivity() {
                 worker.execute {
                     detector.reset()
                     lastTracked = null
+                    fpsStart = 0L
+                    fpsFrames = 0
+                    analysisFps = 0
                 }
                 analyzer.setAnalyzer(worker) { frame ->
                     frame.use {
@@ -233,48 +239,55 @@ class MainActivity : ComponentActivity() {
         val ms = maxOf(lastTimestamp + 1, frame.imageInfo.timestamp / 1_000_000)
         lastTimestamp = ms
         val previewVersion = previewGeneration
-        val points = try {
+        try {
             BitmapImageBuilder(upright).build().use { image ->
-                val landmarks = tracker.detectForVideo(image, ms).landmarks().firstOrNull()
-                // Closing the MPImage recycles its backing bitmap.
-                if (previewVisible && ms - lastPreviewMs >= 83) {
-                    postPreview(upright, landmarks, left, session, previewVersion, ms)
-                }
-                landmarks
+                val points = tracker.detectForVideo(image, ms).landmarks().firstOrNull()
+                processPose(upright, points, left, session, previewVersion, ms)
             }
         } finally {
             if (!upright.isRecycled) upright.recycle()
             if (upright !== bitmap) bitmap.recycle()
         }
+    }
 
+    private fun processPose(
+        bitmap: Bitmap, points: List<NormalizedLandmark>?, left: Boolean,
+        session: Int, previewVersion: Int, ms: Long,
+    ) {
         val shoulder = points?.getOrNull(if (left) 11 else 12)
         val other = points?.getOrNull(if (left) 12 else 11)
+        val elbow = points?.getOrNull(if (left) 13 else 14)
         val wrist = points?.getOrNull(if (left) 15 else 16)
-        val aspect = if (rotation % 180 == 0) frame.width.toFloat() / frame.height else frame.height.toFloat() / frame.width
+        val aspect = bitmap.width.toFloat() / bitmap.height
         val span = if (shoulder != null && other != null)
             hypot((shoulder.x() - other.x()) * aspect, shoulder.y() - other.y()) else 0f
-        val tracked = span > .06f && listOf(shoulder, other, wrist).all { it?.visibility()?.orElse(0f)?.let { v -> v >= .5f } == true }
-        val stroke = if (tracked && wrist != null && shoulder != null) {
-            detector.update(Wrist((wrist.x() - shoulder.x()) * aspect / span, (wrist.y() - shoulder.y()) / span, ms))
+        val tracked = span > .06f && listOf(shoulder, other, elbow, wrist).all { it?.visibility()?.orElse(0f)?.let { v -> v >= .5f } == true }
+        val stroke = if (tracked && wrist != null && shoulder != null && elbow != null) {
+            detector.update(Arm(
+                ms, (wrist.x() - shoulder.x()) * aspect / span, (wrist.y() - shoulder.y()) / span,
+                (shoulder.z() - wrist.z()) * aspect / span,
+                (elbow.x() - shoulder.x()) * aspect / span, (elbow.y() - shoulder.y()) / span,
+            ))
         } else {
             detector.reset()
             null
         }
         val trackingChanged = tracked != lastTracked
         lastTracked = tracked
+        if (fpsStart == 0L) fpsStart = ms
+        fpsFrames++
+        if (ms - fpsStart >= 1000) {
+            analysisFps = (fpsFrames * 1000L / (ms - fpsStart)).toInt()
+            fpsFrames = 0
+            fpsStart = ms
+        }
+        if (previewVisible && ms - lastPreviewMs >= 83) {
+            postPreview(bitmap, points, left, session, previewVersion, ms)
+        }
         if (trackingChanged || stroke != null) {
             runOnUiThread {
                 if (session != generation) return@runOnUiThread
-                if (trackingChanged) status.text = if (tracked) "自动跑位 · 对手出球后挥拍" else "请面向手机，让双肩和挥拍手入镜"
-                if (previewVisible && previewVersion == previewGeneration && left == leftHanded) {
-                    preview.showStatus(when (stroke?.stroke) {
-                        Stroke.PUSH -> "识别到：横挥"
-                        Stroke.LIFT -> "识别到：上挥"
-                        Stroke.SMASH -> "识别到：下挥"
-                        Stroke.SOFT -> "识别到：轻放"
-                        null -> if (tracked) "已追踪" else "未追踪 · 请站入画面"
-                    })
-                }
+                if (trackingChanged) status.text = if (tracked) "自动跑位 · 先架拍，再挥拍" else "请让双肩、挥拍肘和手腕入镜"
                 if (stroke != null && left == leftHanded) {
                     court.swing(stroke.stroke, stroke.direction) { result ->
                         if (session != generation || left != leftHanded) return@swing
@@ -314,10 +327,13 @@ class MainActivity : ComponentActivity() {
                     ?.let { PosePoint(it.x(), it.y()) }
             }
             lastPreviewMs = ms
+            val phase = if (lastTracked == true) detector.phase else "请让肩肘腕入镜"
+            val speed = detector.speed
+            val fps = analysisFps
             runOnUiThread {
                 previewPending.set(false)
                 if (session == generation && previewVisible && version == previewGeneration && left == leftHanded) {
-                    preview.showFrame(copy, arm)
+                    preview.showFrame(copy, arm, phase, speed, fps)
                 }
             }
         } catch (error: RuntimeException) {

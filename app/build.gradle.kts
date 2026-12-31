@@ -93,8 +93,8 @@ android {
         applicationId = "org.shuttlemotion"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.3.0"
+        versionCode = 8
+        versionName = "0.4.0"
     }
 
     androidResources.noCompress.add("task")

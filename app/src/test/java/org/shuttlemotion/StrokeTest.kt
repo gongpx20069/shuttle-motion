@@ -5,35 +5,46 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class StrokeTest {
-    @Test fun distinguishesThreePracticeGestures() {
-        assertEquals(Stroke.PUSH, stroke(Wrist(0f, 0f, 0), Wrist(-.7f, .05f, 80)))
-        assertEquals(Stroke.LIFT, stroke(Wrist(0f, .55f, 0), Wrist(.15f, -.25f, 80)))
-        assertEquals(Stroke.SMASH, stroke(Wrist(0f, -.75f, 0), Wrist(.1f, 0f, 80)))
+    private val high = Arm(0, .3f, -.65f, 0f, .4f, .1f)
+    private val low = Arm(0, .2f, .8f, 0f, .3f, .55f)
+
+    private fun prepare(p: Arm) = StrokeDetector().apply {
+        assertNull(update(p))
+        assertNull(update(p.copy(ms = 75)))
     }
 
-    @Test fun ignoresStaleTrackingAndSmallMovements() {
-        assertNull(stroke(Wrist(0f, -.75f, 0), Wrist(.1f, 0f, 300)))
-        assertNull(stroke(Wrist(0f, -.75f, 0), Wrist(.05f, -.65f, 80)))
+    @Test fun raisingArmAndHoldingItIsNotALift() {
+        val detector = prepare(low)
+        assertNull(detector.update(low.copy(ms = 145, y = .18f, elbowY = .29f)))
+        assertNull(detector.update(high.copy(ms = 210)))
+        assertNull(detector.update(high.copy(ms = 290)))
+        assertEquals(Swing(Stroke.SMASH, 0), detector.update(high.copy(ms = 370, y = .15f)))
+        assertNull(detector.update(low.copy(ms = 460)))
+        assertNull(detector.update(high.copy(ms = 540)))
     }
 
-    @Test fun followThroughDoesNotDoubleFire() {
+    @Test fun overheadPreparationSupportsClearAndControlledDrop() {
+        val clear = prepare(high)
+        assertEquals(Swing(Stroke.CLEAR, 1), clear.update(high.copy(ms = 165, x = -.15f, y = -1.24f, elbowY = -.2f)))
+        val drop = prepare(high)
+        assertNull(drop.update(high.copy(ms = 140, y = -.48f)))
+        assertEquals(Swing(Stroke.SOFT, 0), drop.update(high.copy(ms = 225, y = -.25f)))
+    }
+
+    @Test fun lowElbowAllowsLiftAndMirroredHorizontalShots() {
+        assertEquals(Swing(Stroke.LIFT, 0), prepare(low).update(low.copy(ms = 160, y = .12f, depth = .36f)))
+        assertNull(prepare(low).update(low.copy(ms = 160, y = .12f)))
+        val mid = low.copy(y = .1f)
+        assertEquals(Swing(Stroke.PUSH, -1), prepare(mid).update(mid.copy(ms = 160, x = .85f)))
+    }
+
+    @Test fun noSwingWithoutPreparationOrAfterTrackingGap() {
         val detector = StrokeDetector()
-        detector.update(Wrist(0f, 0f, 0))
-        assertEquals(Swing(Stroke.PUSH, -1), detector.update(Wrist(.7f, 0f, 80)))
-        detector.update(Wrist(0f, 0f, 160))
-        assertNull(detector.update(Wrist(-.7f, 0f, 240)))
+        assertNull(detector.update(high))
+        assertNull(detector.update(low.copy(ms = 75)))
+        assertNull(prepare(high).update(low.copy(ms = 500)))
+        val reset = prepare(high)
+        reset.reset()
+        assertNull(reset.update(low.copy(ms = 165)))
     }
-
-    @Test fun slowShortDescentIsSoftButFastStartDoesNotPreemptSmash() {
-        val detector = StrokeDetector()
-        detector.update(Wrist(0f, -.8f, 0))
-        assertNull(detector.update(Wrist(0f, -.42f, 75)))
-        assertEquals(Swing(Stroke.SOFT, 0), detector.update(Wrist(0f, -.35f, 155)))
-        detector.update(Wrist(0f, -.8f, 600))
-        assertNull(detector.update(Wrist(0f, -.42f, 675)))
-        assertEquals(Swing(Stroke.SMASH, 1), detector.update(Wrist(-.4f, 0f, 740)))
-    }
-
-    private fun stroke(start: Wrist, end: Wrist): Stroke? =
-        StrokeDetector().apply { update(start) }.update(end)?.stroke
 }

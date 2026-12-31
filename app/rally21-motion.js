@@ -58,28 +58,37 @@
         const submit = () => {
             const swipe = (x, y) => kx([{x: 0, y: 0}, {x, y}], 100);
             const aim = Math.sign(direction);
+            const contact = game.catchAt?.p ?? game.ball.p;
+            const serving = game.phase === "ready";
+            const high = contact.y >= 1.92;
+            const net = Math.abs(contact.z) < 2.05;
             let input;
             switch (stroke) {
                 case "PUSH": {
-                    const flat = swipe((aim || 1) * 62, 0);
-                    const shot = game.preview(flat).shot;
-                    input = shot === "flickServe" ? swipe(0, 0) : flat;
+                    input = serving ? swipe(0, 0) : swipe((aim || 1) * (net ? 46 : 62), 0);
+                    if (!aim) input.aim = 0;
                     break;
                 }
+                case "CLEAR":
                 case "LIFT":
-                    input = swipe(aim * 30, -80);
+                    input = swipe(aim * 30, high ? -88 : -78);
                     break;
                 case "SMASH":
-                    input = game.phase === "ready" ? swipe(0, 0) : swipe(aim * 30, 90);
+                    if (serving) input = swipe(0, 0);
+                    else if (high || (net && contact.y > 1.67)) input = swipe(aim * 30, 90);
+                    else if (contact.y < 1.16) input = swipe(0, 0);
+                    else input = swipe(aim * 20, 55);
                     break;
                 case "SOFT":
                     input = swipe(0, 0);
+                    if (!serving && !high && !net) input.gesture = "soft";
                     break;
                 default:
                     return "blocked";
             }
             Is.receive(input);
-            return game.queued === input ? `queued:${nn[game.plan.shot]}` : "blocked";
+            const zone = serving ? "发球" : net ? "网前" : high ? "高球" : "中低球";
+            return game.queued === input ? `queued:${zone} → ${nn[game.plan.shot]}` : "blocked";
         };
 
         if (Is.accept()) return submit();

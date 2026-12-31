@@ -16,23 +16,23 @@ internal class PosePreview(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private var frame: Bitmap? = null
     private var arm: List<PosePoint?> = emptyList()
-    private var label: String? = null
+    private var label = "等待相机"
+    private var frameRate = ""
 
-    fun showFrame(bitmap: Bitmap, points: List<PosePoint?>) {
+    fun showFrame(bitmap: Bitmap, points: List<PosePoint?>, phase: String, speed: Float, fps: Int) {
         frame = bitmap
         arm = points
-        invalidate()
-    }
-
-    fun showStatus(text: String?) {
-        label = text
+        label = if (speed > 0) "$phase  ${speed.toInt()} 肩宽/秒" else phase
+        frameRate = if (fps > 0) "$fps FPS" else ""
         invalidate()
     }
 
     fun clear() {
         frame = null
         arm = emptyList()
-        showStatus(null)
+        label = "等待相机"
+        frameRate = ""
+        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -63,12 +63,9 @@ internal class PosePreview(context: Context) : View(context) {
         paint.color = -1
         paint.textSize = 12f * density
         paint.typeface = Typeface.DEFAULT_BOLD
-        val caption = label ?: when {
-            frame == null -> "等待相机"
-            arm.getOrNull(0) == null || arm.getOrNull(1) == null || arm.getOrNull(3) == null ->
-                "未追踪 · 请站入画面"
-            else -> "已追踪"
-        }
-        canvas.drawText(caption, 7f * density, height - 7f * density, paint)
+        canvas.drawText(frameRate, 7f * density, 15f * density, paint)
+        val available = width - 14f * density
+        if (paint.measureText(label) > available) paint.textSize *= available / paint.measureText(label)
+        canvas.drawText(label, 7f * density, height - 7f * density, paint)
     }
 }

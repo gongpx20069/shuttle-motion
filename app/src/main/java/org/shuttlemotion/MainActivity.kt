@@ -10,8 +10,10 @@ import android.util.Size
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Surface
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -29,9 +31,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.hypot
 
 class MainActivity : ComponentActivity() {
@@ -44,10 +48,17 @@ class MainActivity : ComponentActivity() {
     private var analysis: ImageAnalysis? = null
     @Volatile private var generation = 0
     @Volatile private var leftHanded = false
+    @Volatile private var previewGeneration = 0
+    @Volatile private var previewVisible = false
+    private var showPreview = true
+    private var lastPreviewMs = -100L
+    private val previewPending = AtomicBoolean()
     private var cameraEnabled = false
     private lateinit var court: RallyView
     private lateinit var status: TextView
     private lateinit var cameraButton: Button
+    private lateinit var previewButton: Button
+    private lateinit var preview: PosePreview
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) enableCamera() else status.text = "未授予相机权限，可继续触屏挥拍"
@@ -63,6 +74,7 @@ class MainActivity : ComponentActivity() {
         }
 
         leftHanded = savedInstanceState?.getBoolean("left") ?: false
+        showPreview = savedInstanceState?.getBoolean("showPreview") ?: true
         status = TextView(this).apply {
             text = "自由练习支持体感；也可直接触屏挥拍"
             textSize = 14f
@@ -86,10 +98,29 @@ class MainActivity : ComponentActivity() {
         row.addView(button(if (leftHanded) "左手" else "右手") { button ->
             leftHanded = !leftHanded
             button.text = if (leftHanded) "左手" else "右手"
+            previewGeneration++
+            preview.clear()
         })
+        previewButton = button("隐藏预览") {
+            showPreview = !showPreview
+            updatePreview()
+        }
+        row.addView(previewButton)
         row.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(row)
-        root.addView(court, LinearLayout.LayoutParams(-1, 0, 1f))
+        val game = FrameLayout(this)
+        game.addView(court, FrameLayout.LayoutParams(-1, -1))
+        preview = PosePreview(this).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        val dp = resources.displayMetrics.density
+        val widthDp = (resources.configuration.screenWidthDp / 3).coerceIn(140, 200)
+        game.addView(preview, FrameLayout.LayoutParams(
+            (widthDp * dp).toInt(), (widthDp * .75f * dp).toInt(), Gravity.TOP or Gravity.END,
+        ).apply {
+            topMargin = (8 * dp).toInt()
+            marginEnd = (8 * dp).toInt()
+        })
+        root.addView(game, LinearLayout.LayoutParams(-1, 0, 1f))
+        updatePreview()
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bounds = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             view.setPadding(bounds.left, bounds.top, bounds.right, bounds.bottom)
@@ -104,9 +135,19 @@ class MainActivity : ComponentActivity() {
         setOnClickListener { action(this) }
     }
 
+    private fun updatePreview() {
+        previewGeneration++
+        previewVisible = cameraEnabled && showPreview
+        preview.visibility = if (previewVisible) View.VISIBLE else View.GONE
+        previewButton.visibility = if (cameraEnabled) View.VISIBLE else View.GONE
+        previewButton.text = if (showPreview) "隐藏预览" else "显示预览"
+        preview.clear()
+    }
+
     private fun enableCamera() {
         val session = ++generation
         cameraEnabled = true
+        updatePreview()
         cameraButton.text = "关闭体感"
         status.text = "正在启动相机…"
         val future = ProcessCameraProvider.getInstance(this)
@@ -162,12 +203,18 @@ class MainActivity : ComponentActivity() {
             Matrix().apply { postRotate(rotation.toFloat()) }, false)
         val ms = maxOf(lastTimestamp + 1, frame.imageInfo.timestamp / 1_000_000)
         lastTimestamp = ms
+        val previewVersion = previewGeneration
         val points = try {
-            BitmapImageBuilder(upright).build().use { tracker.detectForVideo(it, ms).landmarks().firstOrNull() }
+            BitmapImageBuilder(upright).build().use { tracker.detectForVideo(it, ms).landmarks().firstOrNull() }.also { landmarks ->
+                if (previewVisible && ms - lastPreviewMs >= 83) {
+                    postPreview(upright, landmarks, left, session, previewVersion, ms)
+                }
+            }
         } finally {
             if (upright !== bitmap) upright.recycle()
             bitmap.recycle()
         }
+
         val shoulder = points?.getOrNull(if (left) 11 else 12)
         val other = points?.getOrNull(if (left) 12 else 11)
         val wrist = points?.getOrNull(if (left) 15 else 16)
@@ -187,8 +234,49 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 if (session != generation) return@runOnUiThread
                 if (trackingChanged) status.text = if (tracked) "体感就绪 · 自由练习" else "请面向手机，让双肩和挥拍手入镜"
+                if (previewVisible && previewVersion == previewGeneration && left == leftHanded) {
+                    preview.showStatus(when (stroke) {
+                        Stroke.PUSH -> "识别到：推"
+                        Stroke.LIFT -> "识别到：挑"
+                        Stroke.SMASH -> "识别到：杀"
+                        null -> if (tracked) "已追踪" else "未追踪 · 请站入画面"
+                    })
+                }
                 if (stroke != null && left == leftHanded) court.swing(stroke)
             }
+        }
+    }
+
+    private fun postPreview(
+        bitmap: Bitmap,
+        landmarks: List<NormalizedLandmark>?,
+        left: Boolean,
+        session: Int,
+        version: Int,
+        ms: Long,
+    ) {
+        if (!previewPending.compareAndSet(false, true)) return
+        try {
+            val scale = minOf(.5f, 240f / maxOf(bitmap.width, bitmap.height))
+            val thumbnail = Bitmap.createScaledBitmap(
+                bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1), true,
+            )
+            val copy = if (thumbnail === bitmap) bitmap.copy(Bitmap.Config.ARGB_8888, false) else thumbnail
+            val arm = (if (left) listOf(12, 11, 13, 15) else listOf(11, 12, 14, 16)).map { index ->
+                landmarks?.getOrNull(index)?.takeIf { it.visibility().orElse(0f) >= .5f }
+                    ?.let { PosePoint(it.x(), it.y()) }
+            }
+            lastPreviewMs = ms
+            runOnUiThread {
+                previewPending.set(false)
+                if (session == generation && previewVisible && version == previewGeneration && left == leftHanded) {
+                    preview.showFrame(copy, arm)
+                }
+            }
+        } catch (error: RuntimeException) {
+            previewPending.set(false)
+            throw error
         }
     }
 
@@ -202,6 +290,7 @@ class MainActivity : ComponentActivity() {
     private fun disableCamera(message: String) {
         generation++
         cameraEnabled = false
+        updatePreview()
         analysis?.let { provider?.unbind(it) }
         analysis = null
         provider = null
@@ -222,6 +311,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("left", leftHanded)
+        outState.putBoolean("showPreview", showPreview)
         super.onSaveInstanceState(outState)
     }
 
@@ -243,7 +333,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         worker.execute { landmarker?.close() }
         worker.shutdown()
-        (court.parent as? LinearLayout)?.removeView(court)
+        (court.parent as? FrameLayout)?.removeView(court)
         court.destroy()
         super.onDestroy()
     }

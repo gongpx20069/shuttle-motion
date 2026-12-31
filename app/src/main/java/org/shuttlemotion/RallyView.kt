@@ -13,6 +13,7 @@ import androidx.webkit.WebViewAssetLoader
 
 internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(context) {
     private var swingGeneration = 0
+    private var motionEnabled = false
     private val loader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
@@ -27,6 +28,10 @@ internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(
             override fun onPermissionRequest(request: PermissionRequest) = request.deny()
         }
         webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                if (motionEnabled) setMotionEnabled(true)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                 !isGameUrl(request.url)
 
@@ -41,9 +46,9 @@ internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(
         loadUrl("https://$HOST/assets/rally21/index.html")
     }
 
-    fun swing(stroke: Stroke, onResult: (String) -> Unit = {}) {
+    fun swing(stroke: Stroke, direction: Int = 0, onResult: (String) -> Unit = {}) {
         val generation = ++swingGeneration
-        evaluateJavascript("globalThis.shuttleMotionSwing?.('${stroke.name}')") { reply ->
+        evaluateJavascript("globalThis.shuttleMotionSwing?.('${stroke.name}', $direction)") { reply ->
             if (generation != swingGeneration) return@evaluateJavascript
             val result = reply.trim('"')
             onResult(result)
@@ -61,9 +66,10 @@ internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(
         }
     }
 
-    fun cancelSwing() {
+    fun setMotionEnabled(enabled: Boolean) {
+        motionEnabled = enabled
         swingGeneration++
-        evaluateJavascript("globalThis.shuttleMotionCancel?.()", null)
+        evaluateJavascript("globalThis.shuttleMotionEnable?.($enabled)", null)
     }
 
     private fun isGameUrl(uri: Uri) =

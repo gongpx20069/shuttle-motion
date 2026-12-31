@@ -205,6 +205,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val camera = cameraProvider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analyzer)
+                court.setMotionEnabled(true)
                 val stateUpdates = camera.cameraInfo.cameraState
                 cameraState = stateUpdates
                 stateUpdates.observe(this) { state ->
@@ -264,20 +265,21 @@ class MainActivity : ComponentActivity() {
         if (trackingChanged || stroke != null) {
             runOnUiThread {
                 if (session != generation) return@runOnUiThread
-                if (trackingChanged) status.text = if (tracked) "体感就绪 · 请在对手出球后挥拍" else "请面向手机，让双肩和挥拍手入镜"
+                if (trackingChanged) status.text = if (tracked) "自动跑位 · 对手出球后挥拍" else "请面向手机，让双肩和挥拍手入镜"
                 if (previewVisible && previewVersion == previewGeneration && left == leftHanded) {
-                    preview.showStatus(when (stroke) {
-                        Stroke.PUSH -> "识别到：推"
-                        Stroke.LIFT -> "识别到：挑"
-                        Stroke.SMASH -> "识别到：杀"
+                    preview.showStatus(when (stroke?.stroke) {
+                        Stroke.PUSH -> "识别到：横挥"
+                        Stroke.LIFT -> "识别到：上挥"
+                        Stroke.SMASH -> "识别到：下挥"
+                        Stroke.SOFT -> "识别到：轻放"
                         null -> if (tracked) "已追踪" else "未追踪 · 请站入画面"
                     })
                 }
                 if (stroke != null && left == leftHanded) {
-                    court.swing(stroke) { result ->
+                    court.swing(stroke.stroke, stroke.direction) { result ->
                         if (session != generation || left != leftHanded) return@swing
-                        status.text = when (result) {
-                            "queued" -> "游戏已接收挥拍"
+                        status.text = when (result.substringBefore(':')) {
+                            "queued" -> "自动跑位 · 已接收：${result.substringAfter(':')}"
                             "waiting" -> "识别到挥拍 · 等待对手出球"
                             "timing" -> "未出拍 · 请在对手出球后挥拍"
                             "no-game" -> "已识别挥拍 · 请先开始一局"
@@ -334,7 +336,7 @@ class MainActivity : ComponentActivity() {
     private fun disableCamera(message: String) {
         generation++
         cameraEnabled = false
-        court.cancelSwing()
+        court.setMotionEnabled(false)
         updatePreview()
         cameraState?.removeObservers(this)
         cameraState = null
@@ -350,6 +352,7 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_1 -> Stroke.PUSH
             KeyEvent.KEYCODE_2 -> Stroke.LIFT
             KeyEvent.KEYCODE_3 -> Stroke.SMASH
+            KeyEvent.KEYCODE_4 -> Stroke.SOFT
             else -> return super.onKeyDown(keyCode, event)
         }
         if (event.repeatCount == 0) court.swing(stroke)

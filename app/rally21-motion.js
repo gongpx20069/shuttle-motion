@@ -2,6 +2,42 @@
 (() => {
     let pending = 0;
     let result;
+    let enabled = false;
+    let assisted;
+    let previousAssist;
+    let lastPath;
+    const supported = game => !game.placement && !game.lesson && !game.course && !Ie;
+    const restore = () => {
+        if (assisted) assisted.setting.assist = previousAssist;
+        assisted = lastPath = undefined;
+    };
+    const assist = game => {
+        if (assisted !== game) {
+            restore();
+            assisted = game;
+            previousAssist = game.setting.assist;
+            game.setting.assist = 0;
+        }
+        game.steering.x = game.steering.z = 0;
+        // The original rescue planner simulates the flight. Run it once per incoming shot.
+        if (game.phase === "flight" && game.playerTurn && game.catchAt && game.path !== lastPath) {
+            lastPath = game.path;
+            game.assistDash();
+        }
+    };
+    const advance = Hl.prototype.advance;
+    Hl.prototype.advance = function (dt) {
+        if (enabled && this === yt && supported(this)) assist(this);
+        return advance.call(this, dt);
+    };
+    globalThis.shuttleMotionEnable = value => {
+        enabled = value;
+        if (enabled && yt && supported(yt)) assist(yt);
+        if (!enabled) {
+            restore();
+            globalThis.shuttleMotionCancel();
+        }
+    };
     const active = (game) => yt === game && !Ie && !Dn && !Ki && !Yo &&
         !Rc.blocked && document.visibilityState === "visible";
 
@@ -12,32 +48,38 @@
     };
     globalThis.shuttleMotionResult = () => result;
 
-    globalThis.shuttleMotionSwing = (stroke) => {
+    globalThis.shuttleMotionSwing = (stroke, direction = 0) => {
         globalThis.shuttleMotionCancel();
         const game = yt;
         if (!game) return "no-game";
-        if (game.placement || game.lesson || game.course || Ie) return "unsupported";
+        if (!supported(game)) return "unsupported";
         if (!active(game) || Is.pointer >= 0) return "blocked";
 
         const submit = () => {
+            const swipe = (x, y) => kx([{x: 0, y: 0}, {x, y}], 100);
+            const aim = Math.sign(direction);
             let input;
             switch (stroke) {
                 case "PUSH": {
-                    const net = kx([{x: 0, y: 0}, {x: 43, y: 0}], 100);
-                    input = game.preview(net).shot === "push" ? net : kx([{x: 0, y: 0}, {x: 34, y: 0}], 100);
+                    const flat = swipe((aim || 1) * 62, 0);
+                    const shot = game.preview(flat).shot;
+                    input = shot === "flickServe" ? swipe(0, 0) : flat;
                     break;
                 }
                 case "LIFT":
-                    input = kx([{x: 0, y: 0}, {x: 0, y: -76}], 100);
+                    input = swipe(aim * 30, -80);
                     break;
                 case "SMASH":
-                    input = kx([{x: 0, y: 0}, {x: 0, y: 90}], 100);
+                    input = game.phase === "ready" ? swipe(0, 0) : swipe(aim * 30, 90);
+                    break;
+                case "SOFT":
+                    input = swipe(0, 0);
                     break;
                 default:
                     return "blocked";
             }
             Is.receive(input);
-            return game.queued === input ? "queued" : "blocked";
+            return game.queued === input ? `queued:${nn[game.plan.shot]}` : "blocked";
         };
 
         if (Is.accept()) return submit();

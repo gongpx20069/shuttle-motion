@@ -233,14 +233,17 @@ class MainActivity : ComponentActivity() {
         lastTimestamp = ms
         val previewVersion = previewGeneration
         val points = try {
-            BitmapImageBuilder(upright).build().use { tracker.detectForVideo(it, ms).landmarks().firstOrNull() }.also { landmarks ->
+            BitmapImageBuilder(upright).build().use { image ->
+                val landmarks = tracker.detectForVideo(image, ms).landmarks().firstOrNull()
+                // Closing the MPImage recycles its backing bitmap.
                 if (previewVisible && ms - lastPreviewMs >= 83) {
                     postPreview(upright, landmarks, left, session, previewVersion, ms)
                 }
+                landmarks
             }
         } finally {
-            if (upright !== bitmap) upright.recycle()
-            bitmap.recycle()
+            if (!upright.isRecycled) upright.recycle()
+            if (upright !== bitmap) bitmap.recycle()
         }
 
         val shoulder = points?.getOrNull(if (left) 11 else 12)

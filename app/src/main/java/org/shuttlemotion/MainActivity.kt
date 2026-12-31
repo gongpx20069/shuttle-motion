@@ -1,10 +1,13 @@
 package org.shuttlemotion
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.util.Size
 import android.view.Gravity
@@ -16,6 +19,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -60,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private var analysisFps = 0
     private val previewPending = AtomicBoolean()
     private var cameraEnabled = false
+    private var resumeMotionAfterCast = false
     private lateinit var court: RallyView
     private lateinit var status: TextView
     private lateinit var cameraButton: Button
@@ -81,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
         leftHanded = savedInstanceState?.getBoolean("left") ?: false
         showPreview = savedInstanceState?.getBoolean("showPreview") ?: true
+        resumeMotionAfterCast = savedInstanceState?.getBoolean("resumeMotionAfterCast") ?: false
         status = TextView(this).apply {
             text = "单打和自由练习支持体感，也可触屏挥拍"
             textSize = 14f
@@ -113,6 +119,7 @@ class MainActivity : ComponentActivity() {
         }
         row.addView(previewButton)
         row.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(button("投屏") { openCastSettings() })
         root.addView(row)
         val game = FrameLayout(this)
         game.addView(court, FrameLayout.LayoutParams(-1, -1))
@@ -139,6 +146,22 @@ class MainActivity : ComponentActivity() {
         text = label
         isAllCaps = false
         setOnClickListener { action(this) }
+    }
+
+    private fun openCastSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
+            resumeMotionAfterCast = cameraEnabled
+        } catch (error: ActivityNotFoundException) {
+            showCastHelp(error)
+        } catch (error: SecurityException) {
+            showCastHelp(error)
+        }
+    }
+
+    private fun showCastHelp(error: Exception) {
+        Log.w("ShuttleMotion", "System cast settings unavailable", error)
+        Toast.makeText(this, "请下拉手机控制中心，选择「投屏」或「无线显示」", Toast.LENGTH_LONG).show()
     }
 
     private fun updatePreview() {
@@ -378,6 +401,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("left", leftHanded)
         outState.putBoolean("showPreview", showPreview)
+        outState.putBoolean("resumeMotionAfterCast", resumeMotionAfterCast)
         super.onSaveInstanceState(outState)
     }
 
@@ -394,6 +418,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         court.onResume()
+        if (resumeMotionAfterCast) {
+            resumeMotionAfterCast = false
+            if (!cameraEnabled && ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED) {
+                enableCamera()
+            }
+        }
     }
 
     override fun onDestroy() {

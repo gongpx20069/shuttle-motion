@@ -2,6 +2,25 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Detector, slots} from "../motion.js";
 import {Match, receiver} from "../build/match.js";
+import {StrokePose} from "../build/pose.js";
+
+test("high preparation staggers the racket foot, mirrors both hands and unwinds hips first", () => {
+    const player = {x:0,z:4,vx:0,vz:0,charge:0};
+    const point = {x:0,y:2.4,z:4};
+    for (const hand of [-1,1]) {
+        const pose = new StrokePose(false);
+        const frame = time => pose.update(player,point,1/60,null,hand<0,false,{point,time},false,"高远");
+        for (let i=0;i<40;i++) frame(.9-i/65);
+        assert.ok(hand*pose.chest < -1);
+        assert.ok(pose.foot(hand,player,1/60).z > pose.foot(-hand,player,1/60).z);
+        frame(.16);
+        assert.ok(Math.abs(pose.pelvis)<.5 && Math.abs(pose.chest)>1);
+        pose.update(player,point,1/60,{pos:point,shot:"clear"},hand<0,false,null,false,false);
+        assert.ok(hand*pose.chest>0);
+        for (let i=0;i<35;i++) pose.update(player,point,1/60,null,hand<0,false,null,false,false);
+        assert.ok(Math.abs(pose.chest)<.15 && pose.reach<.01);
+    }
+});
 
 const high = {x:.3,y:-.65,depth:0,ex:.4,ey:.1,ed:.1};
 const low = {...high,y:.8,ey:.55};

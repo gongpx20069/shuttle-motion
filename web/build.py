@@ -14,7 +14,7 @@ site = web / "build"
 site.mkdir(exist_ok=True)
 for old in ("game.js", "court.js", "court-sw.js"):
     (site / old).unlink(missing_ok=True)
-for name in (".nojekyll", "index.html", "style.css", "app.js", "match.js", "arena.js", "athlete.js", "motion.js", "worker.js"):
+for name in (".nojekyll", "index.html", "style.css", "app.js", "match.js", "arena.js", "athlete.js", "pose.js", "motion.js", "worker.js"):
     shutil.copyfile(web / name, site / name)
 
 def download(url, path, sha256):

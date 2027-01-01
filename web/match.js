@@ -4,6 +4,7 @@ import {HumanController, ASSIST} from "./core/humanController.js";
 import {opponentOf, signOf} from "./core/court.js";
 import {predictFlight} from "./core/physics.js";
 import {TICK_RATE} from "./core/constants.js";
+import {forecastFlight} from "./core/intercept.js";
 
 export const sides = ["near","far"];
 export const shotNames = {smash:"杀球",clear:"高远",drop:"吊球",hairpin:"放网",drive:"平抽",lob:"挑球",push:"推球"};
@@ -62,6 +63,14 @@ export class Match {
         this.events = [];
     }
     get state() { return this.session.state; }
+    approach(side) {
+        if (this.state.phase !== "rally" || side !== receiver(this.state)) return null;
+        const human = this.players[side];
+        if (human) return human.controls.forecast?.best;
+        // The CPU keeps its own decision clock. Only predict its pose, never its inputs.
+        const plan = this.cpuContact;
+        return plan && {point:plan.point,time:(plan.tick-this.state.tick)/TICK_RATE};
+    }
     atNet(i) {
         const side = sides[i];
         const point = this.players[side]?.controls.forecast?.best?.point;
@@ -96,6 +105,10 @@ export class Match {
         this.session.advance(dt,event => {
             this.events.push(event);
             if (event.kind === "hit") {
+                if (!this.duel && event.side==="near") {
+                    const best = forecastFlight(this.state,"far").best;
+                    this.cpuContact = best && {point:best.point,tick:this.state.tick+best.time*TICK_RATE};
+                }
                 const player = this.players[event.side];
                 const intent = player?.queued;
                 let actual = event.serve ? (event.shot === "lob" ? "长发球" : "短发球") :

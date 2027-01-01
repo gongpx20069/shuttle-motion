@@ -1,6 +1,6 @@
 import * as T from "./three.module.min.js";
-import {athlete} from "./athlete.js";
-import {sides,receiver} from "./match.js";
+import {athlete} from "./athlete.js?v=court2";
+import {sides,receiver} from "./match.js?v=court2";
 
 export function arena(canvas) {
     const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:false});
@@ -86,31 +86,51 @@ export function arena(canvas) {
     shade.rotation.x=-Math.PI/2;
     scene.add(landing,shade);
     const axis = new T.Vector3(0,1,0), direction = new T.Vector3();
-    let width=0, limit=1440;
+    let limit=1440;
+    const {lerp,smoothstep} = T.MathUtils;
+    const pos = new T.Vector3();
     return (game,dt,left,fps) => {
         if (fps && fps<32) limit=Math.max(800,limit-160);
         if (fps>54) limit=Math.min(1440,limit+80);
-        const pixels = Math.min(limit,Math.round(canvas.clientWidth*devicePixelRatio));
-        if (pixels && pixels!==width) {
-            width=pixels;
-            renderer.setSize(width,Math.round(width*9/16),false);
+        const w=canvas.clientWidth, h=canvas.clientHeight;
+        if (!w || !h) return;
+        const scale=Math.min(devicePixelRatio,limit/Math.max(w,h));
+        const width=Math.round(w*scale), height=Math.round(h*scale);
+        if (canvas.width!==width || canvas.height!==height) renderer.setSize(width,height,false);
+        const narrow=1-smoothstep(w/h,.58,1.45);
+        if (camera.aspect!==w/h || !camera.userData.framed) {
+            camera.aspect=w/h;
+            // Raise the viewpoint on narrow screens to keep both near corners in frame.
+            const pitch=lerp(.412,.89,narrow);
+            camera.position.set(0,1+14*Math.sin(pitch),1+14*Math.cos(pitch));
+            const depth=14-5.7*Math.cos(pitch)-Math.sin(pitch);
+            const span=Math.max(.426,(5.7*Math.sin(pitch)+Math.cos(pitch)+.46)/depth,3.55/(depth*camera.aspect));
+            camera.fov=T.MathUtils.radToDeg(2*Math.atan(span));
+            camera.updateProjectionMatrix();
+            camera.userData.framed=true;
         }
-        const state=game.state, {pos,vel}=state.shuttle;
+        const state=game.state, {vel}=state.shuttle;
+        const {previous,alpha}=game.session;
+        pos.lerpVectors(previous.shuttle,state.shuttle.pos,alpha);
         const forecast = game.players[receiver(state)]?.controls.forecast;
         landing.visible = !!forecast && state.phase==="rally";
         if (landing.visible) {
             landing.position.set(forecast.landing.x,.016,forecast.landing.z);
             landing.material.color.setHex(forecast.out ? 0xff7045 : 0xffed6b);
         }
-        sides.forEach((side,i) => players[i](state.players[side],pos,dt,
-            game.events.find(e => e.kind==="hit" && e.side===side),left[i],game.players[side]?.high,
-            side===receiver(state) ? forecast?.best : null,state.phase==="serve" && state.server===side));
+        sides.forEach((side,i) => {
+            const p=state.players[side], human=game.players[side];
+            const player={...p,x:lerp(previous[side].x,p.x,alpha),z:lerp(previous[side].z,p.z,alpha)};
+            players[i](player,pos,dt,game.events.find(e => e.kind==="hit" && e.side===side),
+                left[i],human?.high,game.approach(side),state.phase==="serve" && state.server===side,
+                human ? human.queued : true);
+        });
         ball.position.set(pos.x,Math.max(.07,pos.y),pos.z);
         shade.position.set(pos.x,.014,pos.z);
         direction.set(-vel.x,-vel.y,-vel.z);
         if (direction.lengthSq()) ball.quaternion.setFromUnitVectors(axis,direction.normalize());
         const lift = Math.max(0,pos.y-5.3);
-        camera.lookAt(pos.x*.14,1+lift*.72,1);
+        camera.lookAt(pos.x*.14*(1-narrow),1+lift*.72*(1-narrow),1);
         renderer.render(scene,camera);
     };
 }

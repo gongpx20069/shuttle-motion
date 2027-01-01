@@ -1,40 +1,35 @@
-import {Match, renderer, colors, shots} from "./game.js";
+import {prepareCourt, loadApp, clearCourt} from "./court.js";
 import {Detector, arm, slots} from "./motion.js";
 
 const $ = id => document.getElementById(id);
-const draw = renderer($("court"));
+const court = $("court");
+const colors = ["#63e9ff","#ff956d"];
+const strokes = {挑球:"LIFT",平推:"PUSH",高远:"CLEAR",杀球:"SMASH",轻放:"SOFT"};
 const video = document.querySelector("video");
 const preview = document.querySelector("aside");
 const overlay = $("arms").getContext("2d");
 const detectors = [new Detector(),new Detector()];
 const left = [false,false];
-let game = new Match(false);
-let paused = false, camera = null;
+let duel = false, camera = null, bridge = null;
 let delegate = "CPU";
-let frames = 0, samples = 0, latency = 0, last = performance.now(), start = last;
+let frames = 0, samples = 0, latency = 0, start = performance.now();
 const status = text => $("status").textContent = text;
 
-function message() {
-    if (paused) return "已暂停";
-    if (!camera) return "";
-    if (!camera.delegate) return "正在准备体感…";
-    if (!camera.ready) return game.duel ? "镜像左 P1 · 右 P2，请分开站稳" : "请让肩、肘、腕入镜";
-    const seconds = Math.ceil((camera.ready-performance.now())/1000);
-    return seconds > 0 ? `准备 ${seconds}` : "";
+function syncMotion() {
+    bridge?.shuttleMotionEnable(!!camera);
+    if (!camera) return;
+    if (duel) bridge?.shuttleMotionPlayers(!!camera.ready);
+    detectors.forEach((d,i) => bridge?.shuttleMotionOverhead(d.ready === "高位",i ? -1 : 1));
 }
 function animate(now) {
-    const hold = message();
-    if (!hold) game.update(Math.min(.06,(now-last)/1000), detectors.map(d => d.ready === "高位"));
-    draw(game,hold);
     frames++;
     if (now-start >= 1000) {
         const rate = n => Math.round(n*1000/(now-start));
-        $("fps").textContent = `画面 ${rate(frames)} FPS` + (camera?.delegate ?
+        $("fps").textContent = `页面 ${rate(frames)} FPS` + (camera?.delegate ?
             ` · ${camera.delegate} 识别 ${rate(samples)} FPS · ${samples ? Math.round(latency/samples)+" ms" : "等待画面"}` : "");
         frames = samples = latency = 0;
         start = now;
     }
-    last = now;
     requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
@@ -42,38 +37,51 @@ requestAnimationFrame(animate);
 function processPoses({poses, ms}) {
     samples++;
     latency += performance.now()-ms;
-    const arms = slots(poses,game.duel).map((p,i) => arm(p,left[i],video.videoWidth/video.videoHeight));
+    const arms = slots(poses,duel).map((p,i) => arm(p,left[i],video.videoWidth/video.videoHeight));
     overlay.clearRect(0,0,320,240);
-    if (game.duel) {
+    if (duel) {
         overlay.fillStyle = "#ffffffaa";
         overlay.fillRect(159,0,2,240);
-    }
-    if (arms.every(Boolean)) {
-        camera.seen = ms;
-        camera.since ??= ms;
-        if (!camera.ready && ms-camera.since >= 500) camera.ready = performance.now()+3000;
-    } else if (!camera.ready || ms-camera.seen >= 500) {
-        camera.since = camera.ready = null;
+        const wasReady = !!camera.ready;
+        if (arms.every(Boolean)) {
+            camera.seen = ms;
+            camera.since ??= ms;
+            if (ms-camera.since >= 500) camera.ready = true;
+        } else if (!camera.ready || ms-camera.seen >= 500) {
+            camera.since = null;
+            camera.ready = false;
+        }
+        if (wasReady !== !!camera.ready) bridge?.shuttleMotionPlayers(camera.ready);
     }
     const feedback = arms.map((p,i) => {
         const detector = detectors[i];
+        const side = i ? -1 : 1;
+        const overhead = detector.ready === "高位";
         const swing = detector.update(p,ms);
+        if (overhead !== (detector.ready === "高位")) bridge?.shuttleMotionOverhead(!overhead,side);
         if (!p) return `P${i+1} 请入镜`;
         overlay.strokeStyle = colors[i];
         overlay.lineWidth = 5;
         overlay.beginPath();
         for (const point of p.points) overlay.lineTo(point.x*320,point.y*240);
         overlay.stroke();
-        if (swing && !message()) game.input(i,swing.shot,swing.direction);
+        if (swing && bridge) {
+            const reply = bridge.shuttleMotionSwing(strokes[swing.shot],swing.direction,side);
+            if (reply.startsWith("queued:")) {
+                camera.result = `P${i+1} ${reply.slice(7)}`;
+                camera.resultUntil = ms+950;
+            }
+        }
         return `P${i+1} ${swing?.shot ?? detector.ready ?? (ms < detector.until ? "收拍" : "等待架拍")}`;
     });
-    status(feedback.join("　·　"));
+    status(ms < camera.resultUntil ? camera.result : feedback.join("　·　"));
 }
 
 function stopCamera(text) {
     camera?.worker?.terminate();
     camera?.stream?.getTracks().forEach(track => track.stop());
     camera = null;
+    syncMotion();
     samples = latency = 0;
     $("fps").textContent = "";
     video.srcObject = null;
@@ -86,6 +94,7 @@ function stopCamera(text) {
 async function startCamera() {
     const session = {};
     camera = session;
+    syncMotion();
     $("camera").textContent = "关闭体感";
     status("请允许相机访问，首次开启需加载模型…");
     const fail = error => {
@@ -93,7 +102,6 @@ async function startCamera() {
         console.error(error);
         stopCamera(error.name === "NotAllowedError" ? "请在网站权限中允许相机，或用键盘玩。" :
             "相机或模型加载失败，请检查摄像头和网络，或用键盘玩。");
-        if (game.phase === "flight") setPaused(true);
     };
     try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -137,25 +145,71 @@ async function startCamera() {
             if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(capture);
             else requestAnimationFrame(capture);
         };
-        worker.postMessage({players:game.duel ? 2 : 1,delegate});
+        worker.postMessage({players:duel ? 2 : 1,delegate});
     } catch (error) { fail(error); }
 }
 
-function setPaused(value) {
-    paused = value;
-    $("pause").textContent = paused ? "继续" : "暂停";
+function showSetup(text) {
+    bridge = null;
+    stopCamera("");
+    $("setup").hidden = false;
+    $("progress").textContent = text;
+    $("choose").disabled = false;
+    court.hidden = $("camera").hidden = document.querySelector("nav").hidden = document.querySelector("section").hidden = true;
+    court.removeAttribute("src");
+    $("help").textContent = "";
 }
-function restart(duel) {
-    const reopen = camera && duel !== game.duel;
-    if (reopen) stopCamera("切换模式");
-    game = new Match(duel);
-    setPaused(false);
+function openCourt(twoPlayers) {
+    const reopen = !!camera || twoPlayers;
+    if (camera) stopCamera("切换模式");
+    bridge = null;
+    duel = twoPlayers;
+    $("setup").hidden = true;
+    court.hidden = $("camera").hidden = document.querySelector("nav").hidden = document.querySelector("section").hidden = false;
     $("solo").setAttribute("aria-pressed",String(!duel));
     $("duel").setAttribute("aria-pressed",String(duel));
     $("hand2").hidden = !duel;
-    $("help").textContent = duel ? "左 P1 近场 · 右 P2 远场 · 键盘空格 / 回车" : "单人对战电脑 · 先得 7 分获胜";
+    $("help").textContent = duel ? "镜像左 P1 近场 · 右 P2 远场 · 两人站稳后倒数 3 秒" : "进入单打或自由练习，再开启体感。也可以直接使用鼠标。";
+    court.src = "./rally21/index.html" + (duel ? "?duel" : "");
     if (reopen) startCamera();
 }
+court.onload = () => {
+    if (court.hidden || court.contentWindow.location.href === "about:blank") return;
+    const win = court.contentWindow;
+    if (win.location.pathname.endsWith("/exit-duel")) return openCourt(false);
+    if (typeof win.shuttleMotionSwing !== "function") return showSetup("游戏启动失败，请重新选择 APK 或刷新页面。");
+    bridge = win;
+    syncMotion();
+};
+function setupError(error) {
+    console.error(error);
+    showSetup(error.message);
+}
+$("choose").onclick = () => $("apk").click();
+$("apk").onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = "";
+    $("choose").disabled = true;
+    $("progress").textContent = "正在本机校验并加载球场…";
+    try {
+        await loadApp(file);
+        openCourt(false);
+    } catch (error) { setupError(error); }
+};
+$("clear").onclick = async () => {
+    try {
+        await clearCourt();
+        showSetup("本地球场已清除。");
+    } catch (error) { setupError(error); }
+};
+prepareCourt().then(ready => {
+    if (ready) openCourt(false);
+    else showSetup("仅在此浏览器保存球场，之后可以直接打开。");
+}).catch(error => {
+    setupError(error);
+    $("choose").disabled = true;
+});
 $("camera").onclick = () => camera ? stopCamera("体感已关闭，可用键盘继续。") : startCamera();
 $("delegate").onclick = () => {
     delegate = delegate === "CPU" ? "GPU" : "CPU";
@@ -165,10 +219,8 @@ $("delegate").onclick = () => {
         startCamera();
     }
 };
-$("solo").onclick = () => game.duel && restart(false);
-$("duel").onclick = () => !game.duel && restart(true);
-$("restart").onclick = () => restart(game.duel);
-$("pause").onclick = () => setPaused(!paused);
+$("solo").onclick = () => duel && openCourt(false);
+$("duel").onclick = () => !duel && openCourt(true);
 $("preview").onclick = () => {
     preview.hidden = !preview.hidden;
     $("preview").textContent = preview.hidden ? "显示预览" : "隐藏预览";
@@ -178,6 +230,7 @@ for (let i=0;i<2;i++) {
     button.onclick = () => {
         left[i] = !left[i];
         detectors[i].reset();
+        bridge?.shuttleMotionOverhead(false,i ? -1 : 1);
         button.textContent = `P${i+1} ${left[i] ? "左手" : "右手"}`;
     };
 }
@@ -191,16 +244,4 @@ $("fullscreen").onclick = async () => {
     }
 };
 document.onfullscreenchange = () => $("fullscreen").textContent = document.fullscreenElement ? "退出全屏" : "全屏";
-window.addEventListener("keydown", event => {
-    if (event.altKey || event.metaKey || event.ctrlKey) return;
-    const key = event.key.toLowerCase();
-    const index = ["a","s","d","f","g","j","k","l",";","'"," ","enter"].indexOf(key);
-    if (index < 0) return;
-    event.preventDefault();
-    if (event.repeat || message()) return;
-    game.input(index >= 10 ? index-10 : Math.floor(index/5),shots[index >= 10 ? 0 : index%5],0);
-});
-document.addEventListener("visibilitychange", () => {
-    if (document.hidden) setPaused(true);
-});
 window.addEventListener("pagehide", () => stopCamera("体感已关闭"));

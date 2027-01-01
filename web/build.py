@@ -10,7 +10,8 @@ web = Path(__file__).resolve().parent
 shared = web.parent / "shared"
 site = web / "build"
 site.mkdir(exist_ok=True)
-for name in (".nojekyll", "index.html", "style.css", "app.js", "game.js", "motion.js", "worker.js"):
+(site / "game.js").unlink(missing_ok=True)
+for name in (".nojekyll", "index.html", "style.css", "app.js", "court.js", "court-sw.js", "motion.js", "worker.js"):
     shutil.copyfile(web / name, site / name)
 
 model = json.loads((shared / "pose-model.json").read_text())

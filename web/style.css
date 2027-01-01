@@ -8,7 +8,15 @@ button { border:1px solid #34505b; border-radius:9px; padding:8px 14px; backgrou
 button:hover, button[aria-pressed=true] { border-color:#65f5ce; color:#65f5ce }
 .main, .main:hover { background:#65f5ce; color:#07382c }
 main { position:relative }
-#court { display:block; width:100%; border-radius:18px; background:#102832 }
+[hidden] { display:none!important }
+#court, #setup { display:block; width:100%; border:0; border-radius:18px; background:#102832 }
+#court { aspect-ratio:16/9 }
+#setup { text-align:center; padding:clamp(24px,8vh,96px) 18px }
+#setup h2 { margin:0 }
+#setup a { color:#65f5ce; margin-right:18px }
+#progress { color:#ffce89 }
+button:disabled { opacity:.5; cursor:wait }
+aside { pointer-events:none }
 aside { position:absolute; top:3%; right:1.5%; width:19%; aspect-ratio:4/3; overflow:hidden; border:1px solid #8bafa7; border-radius:12px; background:#08171e }
 video,#arms { position:absolute; width:100%; height:100%; transform:scaleX(-1) }
 section { margin:10px 0 }

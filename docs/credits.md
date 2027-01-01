@@ -2,7 +2,7 @@
 
 [总目录](../AGENTS.md) · [开发与发布](development.md)
 
-Shuttle Motion 安卓版基于 Bearcoder6 的 [《最后一拍 RALLY 21》](https://github.com/Bearcoder6/BadmintonWorld-Play)，经作者授权进行体感改编并分发安卓 APK。浏览器版使用本仓库独立实现的 Canvas 球场和比赛逻辑，不分发原作游戏包。
+Shuttle Motion 安卓版基于 Bearcoder6 的 [《最后一拍 RALLY 21》](https://github.com/Bearcoder6/BadmintonWorld-Play)，经作者授权进行体感改编并分发安卓 APK。浏览器版在本机运行玩家选择的 App 内置球场，Pages 不另行托管原作游戏包。
 
 本仓库自研的安卓体感层和适配器采用 [Apache-2.0](../LICENSE)。该许可不覆盖《最后一拍》的游戏代码或美术；原版内容不纳入本仓库源码，APK 保留原版的 [版权与第三方声明](https://bearcoder6.github.io/BadmintonWorld-Play/credits.txt)。发布衍生版本请自行取得相应授权。
 

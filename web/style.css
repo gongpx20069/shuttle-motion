@@ -1,21 +1,26 @@
 * { box-sizing:border-box }
 body { margin:0; background:#08171e; color:#effff9; font:15px/1.65 system-ui,sans-serif }
 header, section, nav, h1 { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
-header, main, footer { width:min(96vw,1200px,150vh); margin:auto }
+header, main, footer { width:min(96vw,1600px,calc((100vh - 124px)*1.7778)); margin:auto }
 header { padding:12px 0 }
 h1 { margin:0 auto 0 0; font-size:20px; letter-spacing:-.7px }
-button { border:1px solid #34505b; border-radius:9px; padding:8px 14px; background:#102832; color:inherit; font:600 14px system-ui; cursor:pointer }
+button,select { border:1px solid #34505b; border-radius:9px; padding:8px 14px; background:#102832; color:inherit; font:600 14px system-ui; cursor:pointer }
 button:hover, button[aria-pressed=true] { border-color:#65f5ce; color:#65f5ce }
 .main, .main:hover { background:#65f5ce; color:#07382c }
 main { position:relative }
 [hidden] { display:none!important }
-#court, #setup { display:block; width:100%; border:0; border-radius:18px; background:#102832 }
-#court { aspect-ratio:16/9 }
-#setup { text-align:center; padding:clamp(24px,8vh,96px) 18px }
-#setup h2 { margin:0 }
-#setup a { color:#65f5ce; margin-right:18px }
-#progress { color:#ffce89 }
-button:disabled { opacity:.5; cursor:wait }
+#stage { position:relative; font-size:clamp(11px,1.22vw,20px); border-radius:16px; overflow:hidden }
+#court { display:block; width:100%; aspect-ratio:16/9; background:#102832; cursor:pointer }
+#board,#stats,#coach { pointer-events:none; position:absolute; background:#041624da; padding:.45em .9em; border-radius:12px; font-weight:600 }
+#board { top:2%; left:50%; transform:translateX(-50%); text-align:center; white-space:nowrap }
+#score { font-size:1.35em; font-variant-numeric:tabular-nums }
+#cue { color:#ffdf86 }
+#stats { top:2%; left:1.5%; font-size:.84em; max-width:30% }
+#rally { color:#73eed2 }
+#coach { bottom:2%; left:1.5%; display:grid; font-size:.86em }
+#feedback { color:white }
+h1 small { font-size:.58em; letter-spacing:1px }
+a { color:#65f5ce }
 aside { pointer-events:none }
 aside { position:absolute; top:3%; right:1.5%; width:19%; aspect-ratio:4/3; overflow:hidden; border:1px solid #8bafa7; border-radius:12px; background:#08171e }
 video,#arms { position:absolute; width:100%; height:100%; transform:scaleX(-1) }
@@ -25,7 +30,9 @@ small { margin-left:auto; font-variant-numeric:tabular-nums }
 footer, small { color:#9ebbc3 }
 strong { color:#82f5d4 }
 summary { cursor:pointer }
-@media(max-width:760px) {
+@media(max-width:850px),(max-height:560px) {
+  header, main, footer { width:98vw }
+  h1 small { display:none }
   h1 { font-size:16px }
   button, section button { padding:5px 7px; font-size:12px }
   header, section { gap:4px; padding:4px 0 }

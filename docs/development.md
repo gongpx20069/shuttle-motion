@@ -4,18 +4,19 @@
 
 ## 网页版与 GitHub Pages
 
-在仓库根目录使用 Python 3.9+，不需要 Android SDK 或 Node.js：
+在仓库根目录使用 Python 3.9+ 和 Node.js 24，无需 Android SDK 或 npm 安装：
 
 ```powershell
 python web\build.py
+node --test web\tests\motion.test.mjs
 python -m http.server 8080 --bind 127.0.0.1 --directory web\build
 ```
 
 打开 `http://127.0.0.1:8080/`。相机只在本机或 HTTPS 下可用。浏览器通过 Worker 加载 MediaPipe，上一帧完成后再取下一帧。修改动作时检查 [Web 检测器](../web/motion.js) 和 [Android 检测器](../app/src/main/java/org/shuttlemotion/motion/Stroke.kt)；两端运行时不同，规则需同步维护。
 
-网页不维护第二套游戏。玩家在本机选择发布版 APK 后，[加载器](../web/court.js) 先核对文件大小和 SHA-256，再将 `assets/rally21/` 缓存在当前浏览器。[Service Worker](../web/court-sw.js) 只管理 `./rally21/` 下的资源。网页通过同源 iframe 调用 App 内已有的 `shuttleMotion*` 接口，双人使用 `?duel`，倒计时和球权都由游戏控制。
+网页独立运行，不依赖 APK。构建时核验固定版本的 Shuttle Rally 3D 和 Three.js，只转译 `src/core/` 中的比赛逻辑，保留两份 MIT 许可证。上游压缩包缓存在根目录 `build/web-deps/`，不发布上游画面、动画资源、界面或音频。
 
-升级支持的 APK 时，同步更新加载器中的版本摘要与大小、网页下载链接及玩法说明。确认 APK 目录格式和资源类型仍匹配，在桌面浏览器检查单人发球、双人轮换、退出和缓存重载。不要放开对未知包的校验。
+[比赛控制](../web/match.js) 分别绑定近场和远场。单人远场使用 AI，双人两侧都有独立输入。高位架拍只设置准备状态，不开启长按自动挥拍。按当前球权锁定动作，球路反馈使用实际击球事件。[球员](../web/athlete.js) 和 [球馆](../web/arena.js) 用 Three.js 程序化构建。
 
 两端共用 [模型配置](../shared/pose-model.json) 和 [图标](../shared/res/drawable/shuttle.xml)。网页构建会复用校验通过的本地模型，否则下载并核对 SHA-256。Android 直接引用共享矢量图，网页构建将其转换为 SVG。
 

@@ -97,7 +97,7 @@ abstract class PrepareRallyGame @Inject constructor(
 val prepareRallyGame = tasks.register<PrepareRallyGame>("prepareRallyGame") {
     revision.set("c23cec2f1ff3cbaa71066ac49591d2b00078b415")
     sha256.set("702d45354bf66b91e20600863f9f2d9895dfcff8f086be7482542982f341567d")
-    adapter.set(layout.projectDirectory.file("rally21-motion.js"))
+    adapter.set(layout.projectDirectory.file("src/main/js/game/rally21-motion.js"))
     assets.set(layout.buildDirectory.dir("generated/rally-assets"))
 }
 
@@ -115,8 +115,8 @@ android {
         applicationId = "org.shuttlemotion"
         minSdk = 24
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.6.0"
+        versionCode = 12
+        versionName = "0.6.1"
     }
 
     androidResources.noCompress.add("task")

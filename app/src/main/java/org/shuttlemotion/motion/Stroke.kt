@@ -1,4 +1,4 @@
-package org.shuttlemotion
+package org.shuttlemotion.motion
 
 import kotlin.math.abs
 import kotlin.math.hypot

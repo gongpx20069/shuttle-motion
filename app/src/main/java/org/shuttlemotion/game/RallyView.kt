@@ -1,4 +1,4 @@
-package org.shuttlemotion
+package org.shuttlemotion.game
 
 import android.content.Context
 import android.net.Uri
@@ -10,6 +10,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import org.shuttlemotion.motion.Stroke
 
 internal class RallyView(context: Context, onExitDuel: () -> Unit, onError: (String) -> Unit) : WebView(context) {
     private var swingGeneration = 0

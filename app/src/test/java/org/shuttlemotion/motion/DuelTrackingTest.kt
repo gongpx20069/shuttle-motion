@@ -1,4 +1,4 @@
-package org.shuttlemotion
+package org.shuttlemotion.motion
 
 import org.junit.Assert.*
 import org.junit.Test

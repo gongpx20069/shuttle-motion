@@ -1,4 +1,4 @@
-package org.shuttlemotion
+package org.shuttlemotion.motion
 
 // Camera coordinates are unmirrored. Reject ambiguous positions instead of sharing a detector.
 internal fun duelSlots(centers: List<Float>): List<Int?> = listOf(

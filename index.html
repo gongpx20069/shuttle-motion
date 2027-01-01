@@ -3,19 +3,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shuttle Motion · 体感羽毛球</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3d">
 <link rel="icon" href="shuttle.svg">
 <header>
   <h1><img src="shuttle.svg" width="34" alt="">Shuttle Motion</h1>
-  <nav><button id="solo" aria-pressed="true">单人练习</button><button id="duel" aria-pressed="false">双人对战</button></nav>
-  <button id="camera" class="main">开启体感</button>
+  <nav hidden><button id="solo" aria-pressed="true">单人模式</button><button id="duel" aria-pressed="false">双人对战</button></nav>
+  <button id="camera" class="main" hidden>开启体感</button>
   <button id="fullscreen">全屏</button>
 </header>
 <main>
-  <canvas id="court" width="1120" height="630" aria-label="羽毛球场"></canvas>
+  <div id="setup">
+    <img src="shuttle.svg" width="84" alt="">
+    <h2>用电脑玩 App 里的 3D 羽毛球</h2>
+    <p>首次使用，请在本机选择 Shuttle Motion 0.6.1 安装包。无需安装，也不会上传。</p>
+    <a href="https://github.com/gongpx20069/shuttle-motion/releases/download/v0.6.1/shuttle-motion-0.6.1-release.apk">下载 0.6.1 APK</a>
+    <button id="choose" class="main" disabled>选择本机 APK</button>
+    <input hidden id="apk" type="file" accept=".apk">
+    <p id="progress" role="status">检查本地球场…</p>
+  </div>
+  <iframe id="court" title="Shuttle Motion 3D 球场" allow="camera 'none'; microphone 'none'" hidden></iframe>
   <aside hidden><video muted playsinline></video><canvas id="arms" width="320" height="240"></canvas></aside>
-  <section>
-    <button id="pause">暂停</button><button id="restart">重新开局</button>
+  <section hidden>
     <button id="hand1">P1 右手</button><button id="hand2" hidden>P2 右手</button>
     <button id="preview" hidden>隐藏预览</button>
     <button id="delegate" title="切换体感识别处理器">识别：CPU</button>
@@ -23,14 +31,14 @@
   </section>
 </main>
 <footer>
-  <strong id="status" role="status">可直接按空格发球，或开启体感。摄像头画面仅在本机处理。</strong>
-  <div id="help">单人对战电脑 · 先得 7 分获胜</div>
+  <strong id="status" role="status"></strong>
+  <div id="help"></div>
   <div>先架拍再挥拍：上挑发长球，横挥平推，高位快下挥杀球。请徒手玩，留出挥臂空间。</div>
-  <details><summary>键盘与体感说明</summary>
-    P1：空格 / A S D F G　·　P2：回车 / J K L ; '　·　依次为挑球、平推、高远、杀球、轻放。<br>
-    角色会自动跑位，等对方出球后再挥拍。双人按镜像左右站位，肩、肘、手腕都要入镜。先用键盘试玩也可以。<br>
+  <details><summary>操作与本地存储</summary>
+    单人可用原版鼠标操作。打开体感后角色自动跑位，等对方出球后再挥拍。双人按镜像左右站位，肩、肘、手腕都要入镜。<br>
     建议使用最新版 Chrome 或 Edge。首次开启需下载姿态模型和运行库。投屏可用 HDMI 或系统镜像。
+    <button id="clear">清除本地球场</button>
   </details>
 </footer>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=3d"></script>
 </html>

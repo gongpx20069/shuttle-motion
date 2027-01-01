@@ -2,7 +2,13 @@
 
 安卓体感羽毛球，基于 Bearcoder6 的 [《最后一拍 RALLY 21》](https://github.com/Bearcoder6/BadmintonWorld-Play)，其游戏和美术也是本项目的灵感来源。经作者授权进行体感改编并分发安卓 APK。手机前摄在本地追踪挥拍，相机视频不保存、不上传；使用系统镜像时，可隐藏预览以免把自己投到电视上。
 
-## 开始练习
+## 单摄双人对战（试用）
+
+默认仍为单人。点顶栏 **双人对战**，确认后会结束当前游戏并打开前摄。两人面向手机，在镜像预览中分站左右，留足挥臂空间，建议徒手。左侧蓝色 P1 控制近场，右侧红色 P2 控制远场；分别用第一个惯用手按钮和「P2」按钮选手。按分区认人，不要交换左右位置。
+
+两人肩、肘、腕识别稳定后倒数 3 秒。看左上角提示发球或接球，两边自动跑位，必须本人挥拍，不会由 AI 代打。先得 7 分获胜。连续约半秒未识别到任一人时暂停，重新站稳后倒数恢复。点 **返回单人** 回到单人首页。双人识别和投屏延迟因手机而异。
+
+## 单人练习
 
 点顶栏右侧的 **投屏**，在系统投屏页选择电视并按提示确认，再返回游戏。若手机不提供该入口，请从控制中心打开「投屏」或「无线显示」。系统镜像也会显示相机小窗，不想投出自己时请先隐藏预览。
 
@@ -34,7 +40,7 @@
 
 ## 发布安卓 APK
 
-在 **Actions → Publish Android APK → Run workflow** 选择 `main` 并运行。流程检出当时最新的 `main`，构建并发布 `shuttle-motion-release.apk` 到 [GitHub Releases](https://github.com/gongpx20069/shuttle-motion/releases)。不会发布 debug 包。
+默认在本机构建 `:app:assembleRelease`，用发布密钥签名并验证后上传到 [GitHub Releases](https://github.com/gongpx20069/shuttle-motion/releases)。不发布 debug 包，无需触发 Actions。
 
 ## 参考与许可
 

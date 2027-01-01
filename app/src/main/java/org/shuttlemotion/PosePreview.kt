@@ -9,27 +9,29 @@ import android.graphics.Typeface
 import android.view.View
 
 internal data class PosePoint(val x: Float, val y: Float)
+internal data class ArmPreview(val points: List<PosePoint?>, val phase: String, val speed: Float)
 
 internal class PosePreview(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val area = RectF()
     private val density = resources.displayMetrics.density
     private var frame: Bitmap? = null
-    private var arm: List<PosePoint?> = emptyList()
+    private var arms: List<ArmPreview> = emptyList()
     private var label = "等待相机"
     private var frameRate = ""
 
-    fun showFrame(bitmap: Bitmap, points: List<PosePoint?>, phase: String, speed: Float, fps: Int) {
+    fun showFrame(bitmap: Bitmap, players: List<ArmPreview>, fps: Int) {
         frame = bitmap
-        arm = points
-        label = if (speed > 0) "$phase  ${speed.toInt()} 肩宽/秒" else phase
+        arms = players
+        label = if (players.size == 2) "P1 ${players[0].phase}   P2 ${players[1].phase}"
+        else with(players.single()) { if (speed > 0) "$phase  ${speed.toInt()} 肩宽/秒" else phase }
         frameRate = if (fps > 0) "$fps FPS" else ""
         invalidate()
     }
 
     fun clear() {
         frame = null
-        arm = emptyList()
+        arms = emptyList()
         label = "等待相机"
         frameRate = ""
         invalidate()
@@ -50,11 +52,15 @@ internal class PosePreview(context: Context) : View(context) {
             paint.strokeWidth = 2f * density
             fun x(p: PosePoint) = area.left + p.x * dw
             fun y(p: PosePoint) = area.top + p.y * dh
-            for (i in arm.indices) {
-                val point = arm[i] ?: continue
-                val previous = arm.getOrNull(i - 1)
-                if (previous != null) canvas.drawLine(x(previous), y(previous), x(point), y(point), paint)
-                canvas.drawCircle(x(point), y(point), 3f * density, paint)
+            if (arms.size == 2) canvas.drawLine(area.centerX(), area.top, area.centerX(), area.bottom, paint)
+            arms.forEachIndexed { index, player ->
+                if (arms.size == 2) paint.color = if (index == 0) 0xff52bcff.toInt() else 0xffff7869.toInt()
+                for (i in player.points.indices) {
+                    val point = player.points[i] ?: continue
+                    val previous = player.points.getOrNull(i - 1)
+                    if (previous != null) canvas.drawLine(x(previous), y(previous), x(point), y(point), paint)
+                    canvas.drawCircle(x(point), y(point), 3f * density, paint)
+                }
             }
             canvas.restore()
         }

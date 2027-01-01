@@ -1,6 +1,7 @@
 package org.shuttlemotion
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -46,16 +47,28 @@ import kotlin.math.hypot
 
 class MainActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
-    private val detector = StrokeDetector()
+    private class Player(val side: Int) {
+        @Volatile var left = false
+        val detector = StrokeDetector()
+        var tracked: Boolean? = null
+        var hand = false
+        fun reset() {
+            detector.reset()
+            tracked = null
+            hand = left
+        }
+    }
+    private val near = Player(1)
+    private val far = Player(-1)
+    private var duel = false
+    private lateinit var modeButton: Button
+    private lateinit var farHand: Button
     private var landmarker: PoseLandmarker? = null
     private var lastTimestamp = -1L
-    private var lastTracked: Boolean? = null
-    private var previousOverhead = false
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
     private var cameraState: LiveData<CameraState>? = null
     @Volatile private var generation = 0
-    @Volatile private var leftHanded = false
     @Volatile private var previewGeneration = 0
     @Volatile private var previewVisible = false
     private var showPreview = true
@@ -73,7 +86,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var preview: PosePreview
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) enableCamera() else status.text = "未授予相机权限，可继续触屏挥拍"
+        if (granted) enableCamera() else status.text = if (duel) "双人需要相机权限" else "未授予相机权限，可继续触屏挥拍"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,7 +98,8 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
 
-        leftHanded = savedInstanceState?.getBoolean("left") ?: false
+        near.left = savedInstanceState?.getBoolean("left") ?: false
+        far.left = savedInstanceState?.getBoolean("farLeft") ?: false
         showPreview = savedInstanceState?.getBoolean("showPreview") ?: true
         resumeMotionAfterCast = savedInstanceState?.getBoolean("resumeMotionAfterCast") ?: false
         status = TextView(this).apply {
@@ -93,14 +107,23 @@ class MainActivity : ComponentActivity() {
             textSize = 14f
             setTextColor(0xffe6f4f1.toInt())
         }
-        court = RallyView(this) { status.text = it }
+        court = RallyView(this, { if (duel) switchMode(false) }) { status.text = it }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xff102229.toInt())
         }
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        modeButton = button("双人对战") {
+            AlertDialog.Builder(this)
+                .setMessage(if (duel) "结束双人对战，返回单人首页？" else
+                    "切换将结束当前游戏。两人徒手分开站，互相留出挥臂空间。镜像左侧 P1 控制近场，右侧 P2 控制远场。先得 7 分获胜。")
+                .setPositiveButton("切换") { _, _ -> switchMode(!duel) }
+                .setNegativeButton("取消", null).show()
+        }
+        row.addView(modeButton)
         cameraButton = button("开启体感") {
             when {
+                cameraEnabled && duel -> disableCamera("双人已暂停")
                 cameraEnabled -> disableCamera("体感已关闭，可继续触屏挥拍")
                 ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ->
                     enableCamera()
@@ -108,13 +131,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         row.addView(cameraButton)
-        row.addView(button(if (leftHanded) "左手" else "右手") { button ->
-            leftHanded = !leftHanded
-            court.setOverheadReady(false)
-            button.text = if (leftHanded) "左手" else "右手"
+        fun handButton(player: Player, prefix: String) = button(prefix + if (player.left) "左手" else "右手") { button ->
+            player.left = !player.left
+            court.setOverheadReady(false, player.side)
+            button.text = prefix + if (player.left) "左手" else "右手"
             previewGeneration++
             preview.clear()
-        })
+        }
+        row.addView(handButton(near, ""))
+        farHand = handButton(far, "P2 ").apply { visibility = View.GONE }
+        row.addView(farHand)
         previewButton = button("隐藏预览") {
             showPreview = !showPreview
             updatePreview()
@@ -142,10 +168,26 @@ class MainActivity : ComponentActivity() {
             insets
         }
         setContentView(root)
+        if (savedInstanceState?.getBoolean("duel") == true) switchMode(true)
+    }
+
+    private fun switchMode(twoPlayers: Boolean) {
+        val restart = cameraEnabled || twoPlayers
+        disableCamera("单人模式")
+        duel = twoPlayers
+        modeButton.text = if (duel) "返回单人" else "双人对战"
+        farHand.visibility = if (duel) View.VISIBLE else View.GONE
+        court.loadGame(duel)
+        if (restart) cameraButton.performClick()
     }
 
     private fun button(label: String, action: (Button) -> Unit) = Button(this).apply {
         text = label
+        minWidth = 0
+        minimumWidth = 0
+        textSize = 13f
+        val padding = (8 * resources.displayMetrics.density).toInt()
+        setPadding(padding, paddingTop, padding, paddingBottom)
         isAllCaps = false
         setOnClickListener { action(this) }
     }
@@ -199,11 +241,12 @@ class MainActivity : ComponentActivity() {
                     .build()
                 provider = cameraProvider
                 analysis = analyzer
-                var previousHand = leftHanded
+                val players = if (duel) listOf(near, far) else listOf(near)
+                val presence = DuelPresence()
                 worker.execute {
-                    detector.reset()
-                    lastTracked = null
-                    previousOverhead = false
+                    landmarker?.close()
+                    landmarker = null
+                    players.forEach { it.reset() }
                     fpsStart = 0L
                     fpsFrames = 0
                     analysisFps = 0
@@ -212,16 +255,12 @@ class MainActivity : ComponentActivity() {
                     frame.use {
                         if (session != generation) return@setAnalyzer
                         try {
-                            val hand = leftHanded
-                            if (hand != previousHand) {
-                                detector.reset()
-                                previousHand = hand
-                            }
                             val tracker = try {
                                 landmarker ?: PoseLandmarker.createFromOptions(this,
                                     PoseLandmarker.PoseLandmarkerOptions.builder()
                                         .setBaseOptions(BaseOptions.builder().setModelAssetPath("pose_landmarker_lite.task").build())
                                         .setRunningMode(RunningMode.VIDEO)
+                                        .setNumPoses(players.size)
                                         .build()).also { landmarker = it }
                             } catch (error: RuntimeException) {
                                 cameraError(session, "体感模型初始化失败", error)
@@ -230,7 +269,7 @@ class MainActivity : ComponentActivity() {
                                 cameraError(session, "设备无法加载体感组件", error)
                                 return@setAnalyzer
                             }
-                            analyze(frame, session, hand, tracker)
+                            analyze(frame, session, players, presence, tracker)
                         } catch (error: RuntimeException) {
                             cameraError(session, "相机画面识别失败", error)
                         }
@@ -257,7 +296,7 @@ class MainActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun analyze(frame: ImageProxy, session: Int, left: Boolean, tracker: PoseLandmarker) {
+    private fun analyze(frame: ImageProxy, session: Int, players: List<Player>, presence: DuelPresence, tracker: PoseLandmarker) {
         val bitmap = frame.toBitmap()
         val rotation = frame.imageInfo.rotationDegrees
         val upright = if (rotation == 0) bitmap else Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
@@ -267,8 +306,33 @@ class MainActivity : ComponentActivity() {
         val previewVersion = previewGeneration
         try {
             BitmapImageBuilder(upright).build().use { image ->
-                val points = tracker.detectForVideo(image, ms).landmarks().firstOrNull()
-                processPose(upright, points, left, session, previewVersion, ms)
+                val poses = tracker.detectForVideo(image, ms).landmarks()
+                val slots = if (players.size == 1) listOf(poses.firstOrNull()) else {
+                    duelSlots(poses.map { (it[11].x() + it[12].x()) / 2 }).map { index -> index?.let { poses[it] } }
+                }
+                players.forEachIndexed { i, player ->
+                    if (player.left != player.hand) player.reset()
+                    processPose(upright, slots[i], player, session, ms)
+                }
+                if (players.size == 2 && presence.update(players.all { it.tracked == true }, ms)) {
+                    val ready = presence.ready
+                    runOnUiThread {
+                        if (session == generation) {
+                            court.setPlayersReady(ready)
+                            status.text = if (ready) "左 P1 · 右 P2" else "请两人重新入镜"
+                        }
+                    }
+                }
+                if (fpsStart == 0L) fpsStart = ms
+                fpsFrames++
+                if (ms - fpsStart >= 1000) {
+                    analysisFps = (fpsFrames * 1000L / (ms - fpsStart)).toInt()
+                    fpsFrames = 0
+                    fpsStart = ms
+                }
+                if (previewVisible && ms - lastPreviewMs >= 83) {
+                    postPreview(upright, slots, players, session, previewVersion, ms)
+                }
             }
         } finally {
             if (!upright.isRecycled) upright.recycle()
@@ -277,9 +341,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun processPose(
-        bitmap: Bitmap, points: List<NormalizedLandmark>?, left: Boolean,
-        session: Int, previewVersion: Int, ms: Long,
+        bitmap: Bitmap, points: List<NormalizedLandmark>?, player: Player, session: Int, ms: Long,
     ) {
+        val left = player.hand
+        val detector = player.detector
+        val previousOverhead = detector.overheadReady
         val shoulder = points?.getOrNull(if (left) 11 else 12)
         val other = points?.getOrNull(if (left) 12 else 11)
         val elbow = points?.getOrNull(if (left) 13 else 14)
@@ -298,29 +364,23 @@ class MainActivity : ComponentActivity() {
             detector.reset()
             null
         }
-        val trackingChanged = tracked != lastTracked
-        lastTracked = tracked
-        if (fpsStart == 0L) fpsStart = ms
-        fpsFrames++
-        if (ms - fpsStart >= 1000) {
-            analysisFps = (fpsFrames * 1000L / (ms - fpsStart)).toInt()
-            fpsFrames = 0
-            fpsStart = ms
-        }
-        if (previewVisible && ms - lastPreviewMs >= 83) {
-            postPreview(bitmap, points, left, session, previewVersion, ms)
-        }
+        val trackingChanged = tracked != player.tracked
+        player.tracked = tracked
         val overhead = detector.overheadReady
         val stanceChanged = overhead != previousOverhead
-        previousOverhead = overhead
         if (trackingChanged || stroke != null || stanceChanged) {
             runOnUiThread {
-                if (session != generation) return@runOnUiThread
-                if (stanceChanged) court.setOverheadReady(overhead && left == leftHanded)
-                if (trackingChanged) status.text = if (tracked) "自动跑位 · 先架拍，再挥拍" else "请让双肩、挥拍肘和手腕入镜"
-                if (stroke != null && left == leftHanded) {
-                    court.swing(stroke.stroke, stroke.direction) { result ->
-                        if (session != generation || left != leftHanded) return@swing
+                if (session != generation || left != player.left) return@runOnUiThread
+                if (stanceChanged) court.setOverheadReady(overhead, player.side)
+                if (trackingChanged && !duel) status.text = if (tracked) "自动跑位 · 先架拍，再挥拍" else "请让双肩、挥拍肘和手腕入镜"
+                if (stroke != null) {
+                    court.swing(stroke.stroke, stroke.direction, player.side) { result ->
+                        if (session != generation || left != player.left) return@swing
+                        if (duel) {
+                            if (result.startsWith("queued:")) status.text =
+                                (if (player === near) "P1 " else "P2 ") + result.substringAfter(':')
+                            return@swing
+                        }
                         status.text = when (result.substringBefore(':')) {
                             "queued" -> "自动跑位 · 已接收：${result.substringAfter(':')}"
                             "already" -> "本拍已接收 · 等待下一次来球"
@@ -339,8 +399,8 @@ class MainActivity : ComponentActivity() {
 
     private fun postPreview(
         bitmap: Bitmap,
-        landmarks: List<NormalizedLandmark>?,
-        left: Boolean,
+        slots: List<List<NormalizedLandmark>?>,
+        players: List<Player>,
         session: Int,
         version: Int,
         ms: Long,
@@ -353,18 +413,21 @@ class MainActivity : ComponentActivity() {
                 (bitmap.height * scale).toInt().coerceAtLeast(1), true,
             )
             val copy = if (thumbnail === bitmap) bitmap.copy(Bitmap.Config.ARGB_8888, false) else thumbnail
-            val arm = (if (left) listOf(12, 11, 13, 15) else listOf(11, 12, 14, 16)).map { index ->
-                landmarks?.getOrNull(index)?.takeIf { it.visibility().orElse(0f) >= .5f }
-                    ?.let { PosePoint(it.x(), it.y()) }
+            val arms = players.mapIndexed { i, player ->
+                val indices = if (player.hand) listOf(12, 11, 13, 15) else listOf(11, 12, 14, 16)
+                val arm = indices.map { index ->
+                    slots[i]?.getOrNull(index)?.takeIf { it.visibility().orElse(0f) >= .5f }
+                        ?.let { PosePoint(it.x(), it.y()) }
+                }
+                val phase = if (player.tracked == true) player.detector.phase else "请让肩肘腕入镜"
+                ArmPreview(arm, phase, player.detector.speed)
             }
             lastPreviewMs = ms
-            val phase = if (lastTracked == true) detector.phase else "请让肩肘腕入镜"
-            val speed = detector.speed
             val fps = analysisFps
             runOnUiThread {
                 previewPending.set(false)
-                if (session == generation && previewVisible && version == previewGeneration && left == leftHanded) {
-                    preview.showFrame(copy, arm, phase, speed, fps)
+                if (session == generation && previewVisible && version == previewGeneration) {
+                    preview.showFrame(copy, arms, fps)
                 }
             }
         } catch (error: RuntimeException) {
@@ -407,7 +470,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("left", leftHanded)
+        outState.putBoolean("left", near.left)
+        outState.putBoolean("farLeft", far.left)
+        outState.putBoolean("duel", duel)
         outState.putBoolean("showPreview", showPreview)
         outState.putBoolean("resumeMotionAfterCast", resumeMotionAfterCast)
         super.onSaveInstanceState(outState)

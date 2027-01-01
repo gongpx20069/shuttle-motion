@@ -68,7 +68,29 @@ abstract class PrepareRallyGame @Inject constructor(
             "Unexpected RALLY 21 release layout; the motion adapter needs to be updated."
         }
         val original = upstream.matching { include("$root/$bundlePath") }.singleFile
-        game.resolve(bundlePath).writeText(original.readText() + "\n;\n" + adapter.get().asFile.readText())
+        // These branch points are inside the pinned engine's simulation loop, not public methods.
+        var source = original.readText()
+        fun hook(before: String, after: String) {
+            check(source.indexOf(before) >= 0 && source.indexOf(before) == source.lastIndexOf(before)) {
+                "RALLY 21 duel hook changed: $before"
+            }
+            source = source.replace(before, after)
+        }
+        hook("if(this.catchAt&&e===-1&&!this.out)", "if(!this.duel&&this.catchAt&&e===-1&&!this.out)")
+        hook("this.server===-1&&!i.swing", "!this.duel&&this.server===-1&&!i.swing")
+        hook("e===1?.15:this.ai.delay", "(this.duel||e===1)?.15:this.ai.delay")
+        hook("t.side===1?1:this.ai.precision", "this.duel||t.side===1?1:this.ai.precision")
+        hook("t.side===1&&!this.setting.training&&!e&&this.readFinish", "!this.duel&&t.side===1&&!this.setting.training&&!e&&this.readFinish")
+        hook("else if(t.side===-1){const p=this.tendency", "else if(!this.duel&&t.side===-1){const p=this.tendency")
+        hook("submit(t){if(!this.canSubmit)return", "submit(t){if(this.duel||!this.canSubmit)return")
+        hook("const t=yt;if(!t||!zt||Dn||Ki)return;", "const t=yt;if(!t||!zt||Dn||Ki)return;if(t.duel&&t.duelHeld()){si=n;return}")
+        hook("s.side===1?this.plan=this.preview(this.queued,o)",
+            "this.duel?this.plan=this.duelPlan(s,this.queued,o):s.side===1?this.plan=this.preview(this.queued,o)")
+        hook("s.side===1&&this.out&&this.setting.assist===0", "(this.duel||s.side===1)&&this.out&&this.setting.assist===0")
+        hook("t.side===-1&&r>.26", "!this.duel&&t.side===-1&&r>.26")
+        hook("const s=ai===0&&!t.out&&t.phase===\"flight\"&&t.playerTurn",
+            "const s=(t.duel||ai===0)&&!t.out&&t.phase===\"flight\"&&(t.duel||t.playerTurn)")
+        game.resolve(bundlePath).writeText(source + "\n;\n" + adapter.get().asFile.readText())
     }
 }
 
@@ -93,8 +115,8 @@ android {
         applicationId = "org.shuttlemotion"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.5.0"
+        versionCode = 11
+        versionName = "0.6.0"
     }
 
     androidResources.noCompress.add("task")

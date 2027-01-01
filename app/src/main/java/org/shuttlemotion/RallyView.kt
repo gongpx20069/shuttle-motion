@@ -11,10 +11,11 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 
-internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(context) {
+internal class RallyView(context: Context, onExitDuel: () -> Unit, onError: (String) -> Unit) : WebView(context) {
     private var swingGeneration = 0
     private var motionEnabled = false
-    private var overheadReady = false
+    private val overhead = mutableSetOf<Int>()
+    private var playersReady = false
     private val loader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
@@ -32,12 +33,18 @@ internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(
             override fun onPageFinished(view: WebView, url: String) {
                 if (motionEnabled) {
                     setMotionEnabled(true)
-                    if (overheadReady) setOverheadReady(true)
+                    overhead.forEach { setOverheadReady(true, it) }
+                    if (playersReady) setPlayersReady(true)
                 }
             }
 
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-                !isGameUrl(request.url)
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.isForMainFrame && isGameUrl(request.url) && request.url.path == "/assets/rally21/exit-duel") {
+                    post(onExitDuel)
+                    return true
+                }
+                return !isGameUrl(request.url)
+            }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 if (isGameUrl(request.url)) loader.shouldInterceptRequest(request.url)
@@ -47,12 +54,21 @@ internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(
                 if (request.isForMainFrame) onError("无法加载球场：${error.description}")
             }
         }
-        loadUrl("https://$HOST/assets/rally21/index.html")
+        loadGame(false)
     }
 
-    fun swing(stroke: Stroke, direction: Int = 0, onResult: (String) -> Unit = {}) {
-        val generation = ++swingGeneration
-        evaluateJavascript("globalThis.shuttleMotionSwing?.('${stroke.name}', $direction)") { reply ->
+    fun loadGame(duel: Boolean) {
+        loadUrl("https://$HOST/assets/rally21/index.html" + if (duel) "?duel" else "")
+    }
+
+    fun setPlayersReady(ready: Boolean) {
+        playersReady = ready
+        evaluateJavascript("globalThis.shuttleMotionPlayers?.($ready)", null)
+    }
+
+    fun swing(stroke: Stroke, direction: Int = 0, side: Int = 1, onResult: (String) -> Unit = {}) {
+        val generation = if (side == 1) ++swingGeneration else swingGeneration
+        evaluateJavascript("globalThis.shuttleMotionSwing?.('${stroke.name}', $direction, $side)") { reply ->
             if (generation != swingGeneration) return@evaluateJavascript
             val result = reply.trim('"')
             onResult(result)
@@ -70,14 +86,17 @@ internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(
         }
     }
 
-    fun setOverheadReady(ready: Boolean) {
-        overheadReady = ready
-        evaluateJavascript("globalThis.shuttleMotionOverhead?.($ready)", null)
+    fun setOverheadReady(ready: Boolean, side: Int = 1) {
+        if (ready) overhead.add(side) else overhead.remove(side)
+        evaluateJavascript("globalThis.shuttleMotionOverhead?.($ready, $side)", null)
     }
 
     fun setMotionEnabled(enabled: Boolean) {
         motionEnabled = enabled
-        if (!enabled) overheadReady = false
+        if (!enabled) {
+            overhead.clear()
+            playersReady = false
+        }
         swingGeneration++
         evaluateJavascript("globalThis.shuttleMotionEnable?.($enabled)", null)
     }

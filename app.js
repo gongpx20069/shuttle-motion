@@ -1,5 +1,5 @@
-import {arena} from "./arena.js";
-import {Match, sides} from "./match.js";
+import {arena} from "./arena.js?v=court2";
+import {Match, sides} from "./match.js?v=court2";
 import {Detector, arm, slots} from "./motion.js?v=arena";
 
 const $ = id => document.getElementById(id);
@@ -189,13 +189,23 @@ function setPaused(value) {
     paused = value;
     $("pause").textContent = paused ? "继续" : "暂停";
 }
+const settings = document.querySelector("dialog");
+let resumeAfterSettings = false;
+$("settings").onclick = () => {
+    resumeAfterSettings = !paused;
+    setPaused(true);
+    settings.showModal();
+};
+settings.onclose = () => {
+    if (resumeAfterSettings && !document.hidden) setPaused(false);
+};
 function openCourt(twoPlayers) {
     const reopen = !!camera && twoPlayers!==duel;
     if (reopen) stopCamera("切换模式");
     duel = twoPlayers;
     game = new Match(duel,$("difficulty").value);
     detectors.forEach(d => d.reset());
-    setPaused(false);
+    setPaused(settings.open);
     $("feedback").textContent="";
     $("difficulty").hidden=duel;
     $("solo").setAttribute("aria-pressed",String(!duel));
@@ -211,7 +221,7 @@ document.addEventListener("visibilitychange",() => { if (document.hidden) setPau
 const keys = ["a","s","d","f","g","h","j","k","l",";","'","/"];
 const shots = ["挑球","平推","高远","杀球","吊球","勾对角"];
 window.addEventListener("keydown",event => {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.target.tagName==="SELECT") return;
+    if (settings.open || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.target.tagName==="SELECT") return;
     const index = keys.indexOf(event.key.toLowerCase());
     if (index>=0) input(index<6 ? 0 : 1,shots[index%6]);
     else if (event.key===" " || event.key==="Enter") {

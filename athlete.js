@@ -1,4 +1,5 @@
 import * as T from "./three.module.min.js";
+import {StrokePose} from "./pose.js";
 
 const up = new T.Vector3(0,1,0);
 const vec = (x,y,z) => new T.Vector3(x,y,z);
@@ -61,8 +62,10 @@ export function athlete(scene,far) {
     const navy = 0x172947, white = 0xf6f9ff;
     const shirt = profile(body,kit,[[0,.88],[.17,.88],[.15,1.06],[.19,1.29],[.205,1.39],[.17,1.44],[.075,1.48],[0,1.48]],.65);
     shirt.scale.x = far ? .94 : 1.04;
-    profile(body,navy,[[0,.81],[.18,.81],[.17,.93],[0,.93]],.7);
-    profile(body,trim,[[.174,.91],[.17,.94]],.7);
+    const pelvis = new T.Group();
+    root.add(pelvis);
+    profile(pelvis,navy,[[0,.81],[.18,.81],[.17,.93],[0,.93]],.7);
+    profile(pelvis,trim,[[.174,.91],[.17,.94]],.7);
     profile(body,navy,[[.09,1.47],[.075,1.5]],.95);
     oval(body,skin,0,1.51,-.01,.068,.103,.071);
     const head = new T.Group();
@@ -113,90 +116,35 @@ export function athlete(scene,far) {
     });
     const bat = racket(root,trim);
     const shadow = oval(scene,0x104742,0,.008,0,.38,.008,.2);
-    let stride = 0, follow = 0, lastHit = null, leap = 0;
-    return (p,ball,dt,hit,left,high,approach,serving) => {
-        if (hit) {
-            lastHit = hit;
-            follow = hit.shot==="hairpin" ? .2 : .34;
-            if (hit.jump) leap = .38;
-        }
-        const speed = Math.min(1,Math.hypot(p.vx,p.vz)/4);
-        stride += dt*speed*17;
-        const run = Math.sin(stride)*speed;
-        const jump = leap > 0 ? .36*Math.sin(Math.PI*.5*leap/.38) :
-            p.foot==="jump" && p.swing==="windup" ? .36*Math.min(1,p.footTime/.065) : 0;
-        const active = p.swing==="windup" || p.swing==="active";
-        const swing = follow>0 ? follow/(lastHit.shot==="hairpin" ? .2 : .34) : 0;
-        const target = swing ? lastHit.pos : approach?.point ?? ball;
-        const imminent = approach && approach.time<.42 ? Math.max(0,1-Math.max(0,approach.time)/.42) : 0;
-        const reach = active ? 1 : swing || imminent;
-        const overhead = target.y>1.86 && reach>0;
-        const lunge = target.y<1.55 && !serving && !(swing && lastHit.serve) && Math.abs(target.z)<2.6 ? reach : 0;
-        const dip = .055+.055*speed+.175*lunge-(overhead ? .1*reach : 0);
-        root.position.set(p.x,jump,p.z);
+    const pose = new StrokePose(far);
+    return (p,ball,dt,hit,left,high,approach,serving,committed) => {
+        pose.update(p,ball,dt,hit,left,high,approach,serving,committed);
+        root.position.set(p.x,pose.lift,p.z);
         shadow.position.set(p.x,.011,p.z);
-        const handSide = left ? -1 : 1;
-        const raised = !serving && (high || p.charge>.12 || overhead);
-        body.position.y = -dip+.024*Math.abs(run);
-        body.rotation.y = handSide*(swing ? .5*swing : raised ? -.6 : -.12);
-        body.rotation.x = -.055-.06*speed-.18*lunge;
-        head.rotation.y = -body.rotation.y + Math.atan2((p.x-ball.x)*sign,Math.max(2,Math.abs(p.z-ball.z)))*.55;
+        pelvis.position.y = -pose.dip;
+        pelvis.rotation.y = pose.pelvis;
+        body.rotation.set(pose.lean,pose.chest,0);
+        body.position.set(0,-.9,0).applyEuler(body.rotation);
+        body.position.y += .9-pose.dip;
+        head.rotation.y = -pose.chest + pose.look*.55;
         for (const l of limbs) {
             const d = l.d;
-            const striking = d===handSide;
-            const hip = vec(d*.096,.87-dip,0);
-            const foot = vec(d*(.192+speed*.065),.097+Math.max(0,d*Math.cos(stride))*speed*.21,d*(run*.3+.096));
-            foot.z = T.MathUtils.lerp(foot.z,striking ? -.57 : .43,lunge);
-            foot.x += lunge*sign*(target.x-p.x)*.3;
-            const knee = hip.clone().lerp(foot,.5).add(vec(.036*d,0,-.17-dip*.4));
+            const hip = vec(d*.096,.87-pose.dip,0).applyEuler(pelvis.rotation);
+            const foot = pose.foot(d,p,dt);
+            const knee = hip.clone().lerp(foot,.5).add(vec(.036*d,0,-.17-pose.dip*.4).applyEuler(pelvis.rotation));
             l.thigh(hip,knee); l.shorts(hip,hip.clone().lerp(knee,.57));
             l.knee.position.copy(knee); l.calf(knee,foot); l.sock(knee.clone().lerp(foot,.63),foot);
-            l.shoe.position.copy(foot); l.shoe.position.y-=.097;
-            l.shoe.rotation.y = -d*.18;
+            l.shoe.position.copy(foot); l.shoe.position.y-=.095;
+            l.shoe.rotation.y = -d*.18+pose.pelvis*.7;
             const shoulder = vec(d*.19,1.37,0).applyEuler(body.rotation).add(body.position);
-            const hand = shoulder.clone().add(vec(d*.2, striking && raised ? .28 : -.2,-.36+run*d*.14));
-            const axis = vec(d*.19,raised ? .87 : .75,raised ? .36 : -.52).normalize();
-            if (serving && !active) {
-                hand.copy(shoulder).add(vec(striking ? -d*.14 : 0,-.24,-.29));
-                axis.set(-handSide*.59,-.78,-.19).normalize();
-            } else if (!striking) {
-                if (raised && !swing) hand.add(vec(0,.47,-.08));
-                hand.z += lunge*.75;
-            } else if (lunge) {
-                hand.lerp(shoulder.clone().add(vec(d*.14,-.08,-.56)),lunge);
-                axis.lerp(vec(d*.3,.22,-.94),lunge).normalize();
-            }
-            if (striking && (active || swing)) {
-                const to = vec((target.x-p.x)*sign,target.y-jump,(target.z-p.z)*sign).sub(shoulder);
-                // Meet the shuttle with the racket head, not the player's wrist.
-                const contact = to.clone().normalize();
-                const windup = p.swing==="windup" ? Math.min(1,p.swingTime/.06) : 1;
-                axis.lerp(contact,windup).normalize();
-                hand.lerp(shoulder.clone().addScaledVector(contact,T.MathUtils.clamp(to.length()-.57,.15,.71)),windup);
-                if (swing) {
-                    const t = 1-swing;
-                    const cross = lastHit.actual==="勾对角";
-                    const finish = lastHit.shot==="smash" ? vec(-d*.58,-.61,-.54) :
-                        lastHit.shot==="clear" ? vec(-d*.55,.18,-.82) :
-                        lastHit.shot==="drop" ? vec(-d*.12,.05,-.99) :
-                        lastHit.shot==="lob" ? vec(d*.14,.82,-.56) :
-                        cross ? vec(-Math.sign(target.x)*sign*.82,.07,-.56) : vec(d*.15,.14,-.96);
-                    const weight = Math.sin(Math.PI*.5*t);
-                    axis.lerp(finish,weight).normalize();
-                    hand.lerp(shoulder.clone().addScaledVector(finish,cross ? .34 : .52),weight);
-                }
-            }
-            const bend = Math.sqrt(Math.max(0,.34**2-shoulder.distanceToSquared(hand)*.25));
-            const elbow = shoulder.clone().lerp(hand,.51).addScaledVector(vec(d*.62,-.55,.55),bend);
+            const {hand,axis,elbow} = pose.arm(d,shoulder,p);
             l.upper(shoulder,elbow); l.sleeve(shoulder,shoulder.clone().lerp(elbow,.43));
             l.fore(elbow,hand); l.elbow.position.copy(elbow); l.hand.position.copy(hand);
             l.band(elbow.clone().lerp(hand,.7),elbow.clone().lerp(hand,.88));
-            if (striking) {
+            if (d===pose.hand) {
                 bat.position.copy(hand);
                 bat.quaternion.setFromUnitVectors(up,axis);
             }
         }
-        follow = Math.max(0,follow-dt);
-        leap = Math.max(0,leap-dt);
     };
 }

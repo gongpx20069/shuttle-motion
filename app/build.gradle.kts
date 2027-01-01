@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.net.URI
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -101,15 +102,17 @@ val prepareRallyGame = tasks.register<PrepareRallyGame>("prepareRallyGame") {
     assets.set(layout.buildDirectory.dir("generated/rally-assets"))
 }
 
+val poseModel = JsonSlurper().parse(rootProject.file("shared/pose-model.json")) as Map<*, *>
 val preparePoseModel = tasks.register<PreparePoseModel>("preparePoseModel") {
-    url.set("https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite/resolve/105f65fd3484e46a25fe517a3722932d4392083c/pose_landmarker_lite.task")
-    sha256.set("59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a")
+    url.set(poseModel["url"] as String)
+    sha256.set(poseModel["sha256"] as String)
     assets.set(layout.buildDirectory.dir("generated/pose-assets"))
 }
 
 android {
     namespace = "org.shuttlemotion"
     compileSdk = 36
+    sourceSets.getByName("main").res.srcDir(rootProject.file("shared/res"))
 
     defaultConfig {
         applicationId = "org.shuttlemotion"

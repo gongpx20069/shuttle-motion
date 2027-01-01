@@ -2,6 +2,21 @@
 
 [总目录与源码入口](../AGENTS.md) · [玩法](play.md) · [许可](credits.md)
 
+## 网页版与 GitHub Pages
+
+在仓库根目录使用 Python 3.9+，不需要 Android SDK 或 Node.js：
+
+```powershell
+python web\build.py
+python -m http.server 8080 --bind 127.0.0.1 --directory web\build
+```
+
+打开 `http://127.0.0.1:8080/`。相机只在本机或 HTTPS 下可用。浏览器通过 Worker 加载 MediaPipe，上一帧完成后再取下一帧。修改动作时检查 [Web 检测器](../web/motion.js) 和 [Android 检测器](../app/src/main/java/org/shuttlemotion/motion/Stroke.kt)；两端运行时不同，规则需同步维护。
+
+两端共用 [模型配置](../shared/pose-model.json) 和 [图标](../shared/res/drawable/shuttle.xml)。网页构建会复用校验通过的本地模型，否则下载并核对 SHA-256。Android 直接引用共享矢量图，网页构建将其转换为 SVG。
+
+本地构建后，仅将 `web/build/` 的内容（含 `.nojekyll`）同步到独立的 `gh-pages` 分支根目录，提交并推送。不要把生成物提交到 `main`。Pages 从该分支发布到[游戏站点](https://gongpx20069.github.io/shuttle-motion/)，无需运行安卓发布流程。
+
 ## 体感输入
 
 CameraX 只保留最新帧。MediaPipe 每帧推理一次，单人最多识别一人，双人按镜像画面中的肩部中心分区。每位玩家使用独立的挥拍检测器。预览在安卓端绘制，WebView 只接收动作、方向、玩家编号和准备状态，不接收相机图像。

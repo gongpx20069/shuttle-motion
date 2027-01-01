@@ -6,7 +6,7 @@ export function arm(points, left, aspect) {
     const span = Math.hypot((s.x-other.x)*aspect, s.y-other.y);
     if (span <= .06) return null;
     return {x:(w.x-s.x)*aspect/span, y:(w.y-s.y)/span, depth:(s.z-w.z)*aspect/span,
-        ex:(e.x-s.x)*aspect/span, ey:(e.y-s.y)/span, points:[other,s,e,w]};
+        ex:(e.x-s.x)*aspect/span, ey:(e.y-s.y)/span, ed:(s.z-e.z)*aspect/span, points:[other,s,e,w]};
 }
 
 export function slots(poses, duel) {
@@ -21,11 +21,11 @@ const stance = p => p.y < -.35 && p.ey < .34 && p.y < p.ey-.12 ? "高位" : p.y 
 const distance = (p,q) => Math.hypot(p.x-q.x,p.y-q.y);
 export class Detector {
     reset() {
-        this.prev = this.anchor = this.ready = this.start = null;
+        this.prev = this.anchor = this.ready = this.start = this.extension = null;
         this.until = 0;
     }
-    update(p, ms) {
-        if (!p || !this.prev || ms-this.prev.ms > 150) this.reset();
+    update(p, ms, net=false) {
+        if (!p || !this.prev || ms <= this.prev.ms || ms-this.prev.ms > 180) this.reset();
         if (!p) return;
         p.ms = ms;
         const prev = this.prev ?? p;
@@ -60,12 +60,21 @@ export class Detector {
         if (elapsed < 55) return;
         let shot;
         if (high) {
-            if (dy > .53 && this.peak >= 4.2) shot = "杀球";
-            else if ((dy < -.34 && extended && (elbow > .1 || forward > .22)) ||
-                (forward > .46 && Math.abs(dy) < .28 && elbow > .12)) shot = "高远";
-            else if (elapsed >= 125 && dy > .26 && this.peak < 4.2) shot = "轻放";
+            // The reach before a steep smash can look like a clear for one camera frame.
+            const top = this.extension ?? a;
+            const down = p.y-top.y;
+            const downSpeed = down*1000/Math.max(1,ms-(this.extension?.ms ?? this.start.ms));
+            if (down > .5 && downSpeed >= 4.2) shot = "杀球";
+            else if (elapsed >= 115 && down > .23 && downSpeed < 4.2 &&
+                (forward > .1 || elbow > .08 || this.extension)) shot = "吊球";
+            else if (this.extension && ms-top.ms >= 85 && down < .2) shot = "高远";
+            else if (!this.extension && ((dy < -.34 && extended && (elbow > .1 || forward > .22)) ||
+                (forward > .46 && Math.abs(dy) < .28 && elbow > .12))) this.extension = p;
         } else {
-            if (dy < -.48 && p.ey > .15 && (extended || Math.abs(dx) > .28)) shot = "挑球";
+            const sweep = dx-(p.ex-a.ex);
+            const tuck = p.ey-a.ey > .07 && (a.ed-p.ed > .05 || Math.abs(a.ex)-Math.abs(p.ex) > .05);
+            if (net && a.depth > .22 && tuck && Math.abs(sweep) > .18 && Math.abs(dy) < .32) shot = "勾对角";
+            else if (dy < -.48 && p.ey > .15 && (extended || Math.abs(dx) > .28)) shot = "挑球";
             else if ((Math.abs(dx) > .46 && Math.abs(dy) < .33) ||
                 (forward > .38 && elbow > .1 && Math.abs(dy) < .28)) shot = "平推";
             else if (elapsed >= 110 && this.peak < 4.2 && (dy > .26 || (forward > .2 && elbow > .06))) shot = "轻放";

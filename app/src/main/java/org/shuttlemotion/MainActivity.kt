@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
     private var landmarker: PoseLandmarker? = null
     private var lastTimestamp = -1L
     private var lastTracked: Boolean? = null
+    private var previousOverhead = false
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
     private var cameraState: LiveData<CameraState>? = null
@@ -109,6 +110,7 @@ class MainActivity : ComponentActivity() {
         row.addView(cameraButton)
         row.addView(button(if (leftHanded) "左手" else "右手") { button ->
             leftHanded = !leftHanded
+            court.setOverheadReady(false)
             button.text = if (leftHanded) "左手" else "右手"
             previewGeneration++
             preview.clear()
@@ -201,6 +203,7 @@ class MainActivity : ComponentActivity() {
                 worker.execute {
                     detector.reset()
                     lastTracked = null
+                    previousOverhead = false
                     fpsStart = 0L
                     fpsFrames = 0
                     analysisFps = 0
@@ -307,15 +310,20 @@ class MainActivity : ComponentActivity() {
         if (previewVisible && ms - lastPreviewMs >= 83) {
             postPreview(bitmap, points, left, session, previewVersion, ms)
         }
-        if (trackingChanged || stroke != null) {
+        val overhead = detector.overheadReady
+        val stanceChanged = overhead != previousOverhead
+        previousOverhead = overhead
+        if (trackingChanged || stroke != null || stanceChanged) {
             runOnUiThread {
                 if (session != generation) return@runOnUiThread
+                if (stanceChanged) court.setOverheadReady(overhead && left == leftHanded)
                 if (trackingChanged) status.text = if (tracked) "自动跑位 · 先架拍，再挥拍" else "请让双肩、挥拍肘和手腕入镜"
                 if (stroke != null && left == leftHanded) {
                     court.swing(stroke.stroke, stroke.direction) { result ->
                         if (session != generation || left != leftHanded) return@swing
                         status.text = when (result.substringBefore(':')) {
                             "queued" -> "自动跑位 · 已接收：${result.substringAfter(':')}"
+                            "already" -> "本拍已接收 · 等待下一次来球"
                             "waiting" -> "识别到挥拍 · 等待对手出球"
                             "timing" -> "未出拍 · 请在对手出球后挥拍"
                             "no-game" -> "已识别挥拍 · 请先开始一局"

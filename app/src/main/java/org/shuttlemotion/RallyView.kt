@@ -14,6 +14,7 @@ import androidx.webkit.WebViewAssetLoader
 internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(context) {
     private var swingGeneration = 0
     private var motionEnabled = false
+    private var overheadReady = false
     private val loader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
@@ -29,7 +30,10 @@ internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(
         }
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
-                if (motionEnabled) setMotionEnabled(true)
+                if (motionEnabled) {
+                    setMotionEnabled(true)
+                    if (overheadReady) setOverheadReady(true)
+                }
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
@@ -66,8 +70,14 @@ internal class RallyView(context: Context, onError: (String) -> Unit) : WebView(
         }
     }
 
+    fun setOverheadReady(ready: Boolean) {
+        overheadReady = ready
+        evaluateJavascript("globalThis.shuttleMotionOverhead?.($ready)", null)
+    }
+
     fun setMotionEnabled(enabled: Boolean) {
         motionEnabled = enabled
+        if (!enabled) overheadReady = false
         swingGeneration++
         evaluateJavascript("globalThis.shuttleMotionEnable?.($enabled)", null)
     }

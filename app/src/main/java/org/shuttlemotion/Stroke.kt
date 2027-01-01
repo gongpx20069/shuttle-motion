@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 internal enum class Stroke(val label: String) {
-    PUSH("横挥"), LIFT("挑球"), CLEAR("高远"), SMASH("下压"), SOFT("轻放")
+    PUSH("横挥"), LIFT("挑球"), CLEAR("高远"), SMASH("杀球意图"), SOFT("轻放")
 }
 
 internal data class Swing(val stroke: Stroke, val direction: Int)
@@ -21,6 +21,7 @@ internal data class Arm(
 internal class StrokeDetector {
     private enum class Ready(val label: String) { HIGH("高位架拍"), MID("身前准备"), LOW("低位准备") }
     private var ready: Ready? = null
+    val overheadReady: Boolean get() = ready == Ready.HIGH
     private var anchor: Arm? = null
     private var previous: Arm? = null
     private var started: Arm? = null

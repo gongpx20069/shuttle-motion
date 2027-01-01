@@ -13,6 +13,22 @@ class StrokeTest {
         assertNull(update(p.copy(ms = 75)))
     }
 
+    @Test fun overheadIntentStartsAfterStablePreparationAndEndsOnReleaseOrLoss() {
+        val detector = StrokeDetector()
+        detector.update(high)
+        assertEquals(false, detector.overheadReady)
+        detector.update(high.copy(ms = 80))
+        assertEquals(true, detector.overheadReady)
+        detector.update(high.copy(ms = 120, y = -.41f))
+        assertEquals(true, detector.overheadReady)
+        detector.update(high.copy(ms = 165, y = .12f))
+        assertEquals(false, detector.overheadReady)
+        val lost = prepare(high)
+        lost.reset()
+        assertEquals(false, lost.overheadReady)
+        assertEquals(false, prepare(low).overheadReady)
+    }
+
     @Test fun raisingArmAndHoldingItIsNotALift() {
         val detector = prepare(low)
         assertNull(detector.update(low.copy(ms = 145, y = .18f, elbowY = .29f)))

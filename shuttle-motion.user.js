@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shuttle Motion · 单人体感
 // @namespace    https://github.com/gongpx20069/shuttle-motion
-// @version      0.1.0
+// @version      0.2.0
 // @description  将摄像头挥拍转换为球场鼠标操作，需手动开启。
 // @match        https://bearcoder6.github.io/BadmintonWorld-Play/*
 // @run-at       document-idle
@@ -16,7 +16,8 @@ function arm(points, left, aspect) {
     if (!points) return null;
     const [s, other, e, w] = (left ? [11,12,13,15] : [12,11,14,16]).map(i => points[i]);
     if ([s, other, e, w].some(p => !p || p.visibility < .5)) return null;
-    const span = Math.hypot((s.x-other.x)*aspect, s.y-other.y);
+    // Include depth so turning sideways does not magnify normal hand movement.
+    const span = Math.hypot((s.x-other.x)*aspect, s.y-other.y,(s.z-other.z)*aspect);
     if (span <= .06) return null;
     return {x:(w.x-s.x)*aspect/span, y:(w.y-s.y)/span, depth:(s.z-w.z)*aspect/span,
         ex:(e.x-s.x)*aspect/span, ey:(e.y-s.y)/span, ed:(s.z-e.z)*aspect/span, points:[other,s,e,w]};
@@ -30,7 +31,8 @@ function slots(poses, duel) {
     });
 }
 
-const stance = p => p.y < -.35 && p.ey < .34 && p.y < p.ey-.12 ? "高位" : p.y > .35 ? "低位" : "身前";
+const stance = p => p.y < -.35 ? (p.ey < .34 && p.y < p.ey-.12 ? "高位" : null) :
+    p.y > .35 ? "低位" : "身前";
 const distance = (p,q) => Math.hypot(p.x-q.x,p.y-q.y);
 
 // Coordinates are metres in court space. The adapter supplies a reachable
@@ -59,8 +61,8 @@ class MotionInput {
             const p = arm(pose,hands[i],aspect);
             const detector = this.detectors[i];
             const swing = detector.update(p,ms,atNet[i]);
-            const phase = !p ? "请入镜" : detector.ready ? detector.ready+(detector.start ? "挥拍" : "架拍") :
-                ms<detector.until ? "收拍" : "等待架拍";
+            const phase = !p ? "请入镜" : detector.ready ? detector.ready+(detector.start ? "挥拍" : "准备") :
+                ms<detector.until ? "收拍" : "高球先架拍 · 身前直接挥";
             return {points:p?.points,high:detector.ready==="高位",phase,swing};
         });
     }
@@ -85,12 +87,17 @@ class Detector {
         const a = this.anchor ??= p;
         const pose = stance(p);
         if (!this.ready) {
-            if (pose !== stance(a) || distance(a,p) > .2) this.anchor = p;
-            else if (ms-a.ms >= 65) {
+            if (stance(a)==="身前" && pose && pose!=="高位" && ms>a.ms &&
+                (distance(a,p)>.12 || p.depth-a.depth>.15)) {
+                this.ready = "身前";
+            } else if (!pose || pose !== stance(a) || distance(a,p) > .2) {
+                this.anchor = p;
+                return;
+            } else if (ms-a.ms >= 65) {
                 this.ready = pose;
                 this.anchor = p;
-            }
-            return;
+                return;
+            } else return;
         }
         const dx = p.x-a.x, dy = p.y-a.y, forward = p.depth-a.depth;
         const elbow = Math.hypot(p.ex-a.ex,p.ey-a.ey);
@@ -103,7 +110,7 @@ class Detector {
         this.peak = Math.max(this.peak, distance(p,prev)*1000/Math.max(1,ms-prev.ms));
         const elapsed = ms-this.start.ms;
         const high = this.ready === "高位";
-        if (elapsed > 440 || (!high && (pose === "高位" || (a.ey-p.ey > .22 && p.ey < .34 && dy < -.24)))) {
+        if (elapsed > 440 || (!high && (p.y<-.35 || (a.ey-p.ey > .22 && p.ey < .34 && dy < -.24)))) {
             this.reset();
             this.prev = this.anchor = p;
             return;
@@ -115,29 +122,35 @@ class Detector {
             const top = this.extension ?? a;
             const down = p.y-top.y;
             const downSpeed = down*1000/Math.max(1,ms-(this.extension?.ms ?? this.start.ms));
-            if (down > .5 && downSpeed >= 4.2) shot = "杀球";
+            const snap = down-(p.ey-top.ey);
+            if (down > .5 && downSpeed >= 4.2 && snap>.2) shot = "杀球";
             else if (this.racketGestures && down>.26 && down<=.5 && this.peak>=4.2 &&
-                prev.y-top.y>.23 && Math.abs(p.y-prev.y)<.08) shot = "点杀";
+                snap>.15 && prev.y-top.y>.23 && Math.abs(p.y-prev.y)<.08) shot = "点杀";
             else if (elapsed >= 115 && down > .23 && downSpeed < 4.2 &&
-                (forward > .1 || elbow > .08 || this.extension)) shot = "吊球";
+                snap>.1 && (forward > .1 || elbow > .08 || this.extension)) shot = "吊球";
             else if (this.extension && ms-top.ms >= 85 && down < .2) shot = "高远";
             else if (!this.extension && ((dy < -.34 && extended && (elbow > .1 || forward > .22)) ||
                 (forward > .46 && Math.abs(dy) < .28 && elbow > .12))) this.extension = p;
         } else {
             const sweep = dx-(p.ex-a.ex);
+            const press = dy-(p.ey-a.ey);
+            const thrust = forward-(p.ed-a.ed);
             const tuck = p.ey-a.ey > .07 && (a.ed-p.ed > .05 || Math.abs(a.ex)-Math.abs(p.ex) > .05);
-            if (this.racketGestures && dy>.12 && Math.abs(dx)>.13 && Math.abs(dx)<.46 && dy<.42) {
+            if (this.racketGestures && dy>.12 && Math.abs(sweep)>.1 && Math.abs(dx)>.13 && Math.abs(dx)<.46 && dy<.42) {
                 if (!this.slice || Math.abs(dx)>Math.abs(this.slice.dx)) this.slice = {dx,dy};
             }
             if (this.slice && (this.slice.dx-dx)*Math.sign(this.slice.dx)>.1 && this.slice.dy-dy>.06) {
                 shot = "搓球";
             } else if (this.slice && elapsed<230) return;
-            else if (net && a.depth > .22 && tuck && Math.abs(sweep) > .18 && Math.abs(dy) < .32) shot = "勾对角";
-            else if (this.racketGestures && dy>.38 && this.peak>=4.2 && Math.abs(dx)<.32) shot = "下压";
+            else if (a.depth > .22 && tuck && Math.abs(sweep) > .18 && Math.abs(dy) < .32) {
+                if (net) shot = "勾对角";
+            }
+            else if (this.racketGestures && dy>.38 && press>.22 && this.peak>=4.2 && Math.abs(dx)<.32) shot = "下压";
             else if (dy < -.48 && p.ey > .15 && (extended || Math.abs(dx) > .28)) shot = "挑球";
-            else if ((Math.abs(dx) > .46 && Math.abs(dy) < .33) ||
-                (forward > .38 && elbow > .1 && Math.abs(dy) < .28)) shot = "平推";
-            else if (elapsed >= 110 && this.peak < 4.2 && (dy > .26 || (forward > .2 && elbow > .06))) shot = "轻放";
+            else if ((Math.abs(dx) > .36 && Math.abs(sweep)>.18 && Math.abs(dy) < .33) ||
+                (forward > .32 && thrust>.12 && elbow > .08 && Math.abs(dy) < .28)) shot = "平推";
+            else if (elapsed >= 110 && this.peak < 4.2 &&
+                ((dy > .26 && press>.12) || (forward > .2 && thrust>.08 && elbow > .06))) shot = "轻放";
         }
         if (!shot) return;
         const direction = shot==="搓球" ? -Math.sign(this.slice.dx) : Math.abs(dx)<.28 ? 0 : -Math.sign(dx);
@@ -228,7 +241,7 @@ function handle(poses,ms) {
         show(sendStroke(court,swing,left) ? `已划动 · ${swing.shot}` : "球场被遮挡，请继续比赛");
         feedbackUntil=ms+750;
     } else if (ms>=feedbackUntil) {
-        show(!p ? "请让双肩、肘腕入镜" : detector.ready ? `${detector.ready}架拍` : "等待架拍");
+        show(!p ? "请让双肩、肘腕入镜" : detector.ready==="高位" ? "高位架拍" : "身前直接挥 · 高球先架拍");
     }
 }
 async function start() {

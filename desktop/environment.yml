@@ -1,0 +1,10 @@
+name: shuttle-motion-desktop
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - PySide6==6.10.2
+      - qrcode==8.2

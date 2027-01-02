@@ -6,7 +6,14 @@ const button = document.querySelector("#connect");
 const status = document.querySelector("#phone-status");
 const last = document.querySelector("#last-stroke");
 const show = text => status.textContent = text;
+const supported = !!(key && isSecureContext && window.DeviceMotionEvent);
+const needsPermission = typeof window.DeviceMotionEvent?.requestPermission==="function";
 let session;
+
+function showConnect() {
+    button.textContent = needsPermission ? "允许动作权限" : "重新连接";
+    button.hidden = false;
+}
 
 function stop(text) {
     const previous = session;
@@ -15,22 +22,17 @@ function stop(text) {
         clearInterval(previous.timer);
         window.removeEventListener("devicemotion",previous.motion);
     }
-    button.textContent = "检测传感器并连接";
+    showConnect();
     show(text);
 }
 
-button.onclick = async () => {
-    if (session) return stop("手机已断开");
-    if (!key || !isSecureContext || !window.DeviceMotionEvent) {
-        show("请用支持动作传感器的手机浏览器打开 HTTPS 二维码");
-        return;
-    }
+async function connect() {
+    if (session) return;
     const active = session = {};
-    button.textContent = "断开";
+    button.hidden = true;
     last.textContent = "";
     try {
-        if (typeof DeviceMotionEvent.requestPermission==="function" &&
-            await DeviceMotionEvent.requestPermission()!=="granted") {
+        if (needsPermission && await DeviceMotionEvent.requestPermission()!=="granted") {
             if (session===active) stop("未允许动作传感器访问");
             return;
         }
@@ -38,7 +40,7 @@ button.onclick = async () => {
         const sensor = new PhoneStroke();
         let lastSample = 0, heartbeatPending = false;
         const started = performance.now();
-        show("检测传感器，请轻轻转动手机…");
+        show("正在连接…");
         const send = async (shot) => {
             if (!shot && heartbeatPending) return;
             if (!shot) heartbeatPending = true;
@@ -47,6 +49,8 @@ button.onclick = async () => {
                     {signal:AbortSignal.timeout(5000)});
                 if (session!==active) return;
                 active.player = player;
+                button.textContent = "断开";
+                button.hidden = false;
                 show(`P${player} 已连接 · 请保持网页在前台`);
                 if (shot) last.textContent = `识别：${shot}`;
             } catch (error) {
@@ -72,5 +76,11 @@ button.onclick = async () => {
     } catch (error) {
         if (session===active) stop(`传感器无法启动：${error.message}`);
     }
-};
+}
+button.onclick = () => session ? stop("手机已断开") : connect();
+if (!supported) show("请用支持动作传感器的手机浏览器打开 HTTPS 二维码");
+else if (needsPermission) {
+    showConnect();
+    show("浏览器要求手动允许动作权限");
+} else connect();
 document.addEventListener("visibilitychange",()=>{ if (document.hidden && session) stop("手机已暂停，请回到网页后重连"); });

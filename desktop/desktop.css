@@ -1,0 +1,14 @@
+:root { color-scheme:dark; font:14px system-ui,sans-serif; background:#0b1721; color:#eef9fb }
+[hidden] { display:none!important }
+body { margin:0; height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+header,footer { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; padding:6px 10px }
+header strong,footer #status { margin-right:auto }
+button { color:#12241b; background:#a5edc4; border:0; border-radius:8px; padding:8px 10px; cursor:pointer }
+a { color:#a5edc4 }
+main { position:relative }
+iframe { display:block; width:100%; height:100%; border:0 }
+#pairing { position:absolute; inset:8px; display:flex; align-items:center; justify-content:center; gap:18px;
+  background:#0b1721df; border-radius:10px }
+figure { margin:0; text-align:center }
+figure img { display:block; width:min(36vw,55dvh,230px); background:white }
+figcaption { margin-top:6px }

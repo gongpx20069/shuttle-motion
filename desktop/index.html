@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>最后一拍 · Desktop</title>
+<link rel="icon" href="game/mark.svg">
+<link rel="stylesheet" href="desktop.css">
+<header>
+  <strong>最后一拍 · Desktop</strong>
+  <button id="phones">双手机扫码</button>
+  <button id="fullscreen">全屏</button>
+  <a href="game/credits.txt">鸣谢</a>
+</header>
+<main>
+  <iframe id="game" title="最后一拍原版球场" allow="autoplay; fullscreen" allowfullscreen></iframe>
+  <section id="pairing" hidden aria-label="手机手柄配对二维码">
+    <figure><img alt="P1 二维码"><figcaption>P1 扫码</figcaption></figure>
+    <figure><img alt="P2 二维码"><figcaption>P2 扫码</figcaption></figure>
+  </section>
+</main>
+<footer>
+  <output id="status" role="status">正在加载原版球场…</output>
+  <output id="last" aria-live="polite"></output>
+</footer>
+<script type="module" src="match.js"></script>
+</html>

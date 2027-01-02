@@ -12,7 +12,7 @@
 
 ## 源码
 
-`app/` 是安卓客户端，`web/` 是浏览器客户端，`shared/` 存放两个客户端实际共用的资源。平台专用代码留在各自目录。
+`app/` 是安卓客户端，`web/` 是浏览器客户端，`desktop/` 是 Python 桌面客户端，`shared/` 存放客户端共用的资源。平台专用代码留在各自目录。
 
 | 职责 | 入口 |
 | --- | --- |
@@ -24,6 +24,7 @@
 | 浏览器界面与比赛 | [页面](web/index.html) · [样式](web/style.css) · [输入与相机](web/app.js) · [比赛控制](web/match.js) · [场馆](web/arena.js) · [球员模型](web/athlete.js) · [步法与挥拍](web/pose.js) |
 | 浏览器体感与构建 | [后台推理](web/worker.js) · [挥拍与分区](web/motion.js) · [动作与球路测试](web/tests/motion.test.mjs) · [静态站构建](web/build.py) · [核心转译](web/compile.mjs) |
 | 最后一拍体感网页版 | [原版球场外壳](web/rally/index.html) · [相机与游戏连接](web/rally/rally.js) · [构建](web/rally/build.py) |
+| 最后一拍桌面版 | [运行和手机扫码](desktop/README.md) · [Python 窗口](desktop/play.py) · [首次启动准备](desktop/build.py) |
 | 局域网手机手柄 | [HTTPS 配对服务](web/rally/serve.py) · [手机端](web/rally/phone.js) · [挥拍传感器判断](web/rally/sensor.js) |
 | 原站单人体感插件 | [安装](docs/play.md#原站单人体感插件) · [相机与控制](web/plugin/controller.js) · [鼠标映射](web/plugin/swipe.js) · [脚本打包](web/plugin/build.py) |
 | 安卓图标 | [自适应图标](app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml) · [旧版图标](app/src/main/res/mipmap-anydpi/ic_launcher.xml) |

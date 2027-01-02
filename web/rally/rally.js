@@ -1,4 +1,5 @@
 import {MotionInput, duelGap} from "./motion.js?v=zones";
+import {postMotion} from "./phone-link.js";
 
 const $ = id => document.getElementById(id);
 const frame = $("game"), video = document.querySelector("video");
@@ -12,6 +13,8 @@ const shots = {高远:"CLEAR",挑球:"LIFT",杀球:"SMASH",平推:"PUSH",吊球:
 const feedback = {already:"本拍已接收",waiting:"等对手出球",timing:"请等来球再挥拍",
     "off-turn":"未轮到你","no-game":"请先在球场开始比赛",unsupported:"请使用单打或自由练习",blocked:"球场暂不接收挥拍"};
 let duel = false, camera, loaded = false;
+const hostKey = new URLSearchParams(location.hash.slice(1)).get("host");
+let phones;
 const status = text => { if ($("status").textContent!==text) $("status").textContent=text; };
 const game = () => frame.contentWindow;
 
@@ -81,8 +84,9 @@ function stop(text) {
     status(text);
 }
 
-function open(twoPlayers) {
-    const reopen = !!camera;
+function open(twoPlayers,afterLoad) {
+    const reopen = !afterLoad && !!camera;
+    stopPhones();
     stop("正在加载原版球场…");
     loaded = false;
     duel = twoPlayers;
@@ -96,7 +100,8 @@ function open(twoPlayers) {
         $("camera").disabled = !ready;
         status(!ready ? "球场未加载，请刷新页面" : duel ?
             "开启体感后，P1 站镜像左边，P2 站右边，避开中间隔带" : "在原版球场开始比赛，再开启体感");
-        if (ready && reopen) start();
+        if (ready && afterLoad) afterLoad();
+        else if (ready && reopen) start();
     };
     frame.src = "./game/index.html?web" + (duel ? "&duel" : "");
 }
@@ -147,6 +152,7 @@ function onFrame(session, data) {
 
 async function start() {
     if (!loaded || camera) return;
+    stopPhones();
     const session = camera = {};
     $("camera").textContent = "关闭体感";
     status("请允许摄像头访问");
@@ -192,6 +198,68 @@ async function start() {
     } catch (error) { fail(error); }
 }
 
+function stopPhones() {
+    const session = phones;
+    if (!session) return;
+    phones = null;
+    session.abort.abort();
+    if (session.room) postMotion("close",hostKey,{room:session.room}, {signal:AbortSignal.timeout(2500),keepalive:true})
+        .catch(error=>console.error("Close phone room",error));
+    $("pairing").hidden = $("motions").hidden = true;
+    $("phones").textContent = "手机体感";
+    if (loaded) game().shuttleMotionEnable(false);
+}
+
+async function startPhones() {
+    stop("正在创建手机手柄配对…");
+    const session = phones = {abort:new AbortController(),ready:false};
+    const request = (name,data) => postMotion(name,hostKey,data,{
+        signal:AbortSignal.any([session.abort.signal,AbortSignal.timeout(12000)])
+    });
+    $("phones").textContent = "关闭手机体感";
+    try {
+        const {codes,room} = await request("open");
+        if (phones!==session) return;
+        session.room = room;
+        $("pairing").querySelectorAll("img").forEach((img,i)=>{ img.src=codes[i]; });
+        $("pairing").hidden = $("motions").hidden = $("motion2").hidden = false;
+        const bridge = game();
+        bridge.shuttleMotionEnable(true);
+        for (const i of [1,2]) $(`motion${i}`).textContent = `P${i} 等待挥拍`;
+        while (phones===session) {
+            const {ready,events} = await request("poll",{room});
+            if (phones!==session) return;
+            if (ready.length!==2) throw new Error("房间已关闭，请重新配对");
+            const both = ready.every(Boolean);
+            if (both!==session.ready) {
+                bridge.shuttleMotionPlayers(both);
+                session.playAt = performance.now()+3000;
+                session.ready = both;
+            }
+            $("pairing").hidden = both;
+            status(ready.map((connected,i)=>`P${i+1} ${connected ? "已连接" : "待扫码连接"}`).join("　·　"));
+            if (!both || document.hidden || performance.now()<session.playAt) continue;
+            for (const {player,shot,direction} of events) {
+                showAction(player,shot,bridge.shuttleMotionSwing(shots[shot],direction,sides[player]));
+            }
+        }
+    } catch (error) {
+        if (phones===session) {
+            console.error("Phone room",error);
+            stopPhones();
+            status(`手机体感连接失败：${error.message}`);
+        }
+    }
+}
+
+$("phones").hidden = !hostKey || !isSecureContext;
+$("phones").onclick = () => {
+    if (phones) {
+        stopPhones();
+        status("手机体感已关闭");
+    } else if (loaded && duel) startPhones();
+    else if (loaded) open(true,startPhones);
+};
 $("solo").onclick = () => { if (duel) open(false); };
 $("duel").onclick = () => { if (!duel) open(true); };
 $("camera").onclick = () => camera ? stop("体感已关闭") : start();
@@ -214,5 +282,8 @@ $("fullscreen").onclick = async () => {
     }
 };
 window.addEventListener("shuttle-motion-exit-duel",()=>open(false));
-window.addEventListener("pagehide",()=>stop("体感已关闭"));
+window.addEventListener("pagehide",()=>{
+    stopPhones();
+    stop("体感已关闭");
+});
 open(false);

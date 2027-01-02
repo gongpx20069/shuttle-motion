@@ -30,6 +30,17 @@ python -m http.server 8080 --bind 127.0.0.1 --directory web\build
 
 本地构建后，仅将 `web/build/` 的内容（含 `.nojekyll`）同步到独立的 `gh-pages` 分支根目录，提交并推送。不要把生成物提交到 `main`。Pages 从该分支发布到[游戏站点](https://gongpx20069.github.io/shuttle-motion/)，无需运行安卓发布流程。
 
+## 局域网手机手柄
+
+先构建《最后一拍》网页版，再运行：
+
+```powershell
+python -m pip install -r web\rally\requirements.txt
+python web\rally\serve.py --origin https://192.168.1.10:8443 --cert C:\certs\lan.pem --key C:\certs\lan-key.pem
+```
+
+把示例地址改成电脑的局域网 IP 或两部手机都能解析的主机名。证书必须匹配该地址，并被电脑及两部手机信任；可用本地 CA 签发并在设备上信任该 CA，不要复制 CA 私钥。允许防火墙在专用网络上访问相应端口，不对公网开放。用终端打印的 `PC:` 地址开房，不要分享其中的主持人令牌，只分享玩家二维码。若手机开启 Wi-Fi 隔离（如访客网络），请切到允许设备互通的网络。GitHub Pages 没有这个配对服务，线上静态站仍只支持摄像头。
+
 ## 体感输入
 
 CameraX 只保留最新帧。MediaPipe 每帧推理一次，单人最多识别一人，双人按镜像画面中的肩部中心分区。每位玩家使用独立的挥拍检测器。预览在安卓端绘制，WebView 只接收动作、方向、玩家编号和准备状态，不接收相机图像。

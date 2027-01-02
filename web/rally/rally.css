@@ -18,3 +18,10 @@ video { display:block; width:100%; transform:scaleX(-1) }
 #motions div { border-left:3px solid #64dcff; padding-left:6px }
 #motions div:nth-child(2) { border-color:#ff9d7c }
 footer { font-size:12px }
+#pairing { position:absolute; inset:8px; display:flex; align-items:center; justify-content:center; gap:10px;
+  background:#0b1721df; border-radius:10px }
+#pairing figure { margin:0; text-align:center }
+#pairing img { display:block; width:min(37vw,40dvh,180px); background:white }
+#pairing figcaption { margin:6px 0 0 }
+#controller { width:min(94vw,480px); margin:16px auto; line-height:1.5 }
+#phone-status { display:block; padding:12px 0; color:#a5edc4 }

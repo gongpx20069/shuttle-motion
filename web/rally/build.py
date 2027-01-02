@@ -18,7 +18,7 @@ subprocess.run(
 )
 game = repo / "app" / "build" / "generated" / "rally-assets" / "rally21"
 shutil.copytree(game, site / "game", dirs_exist_ok=True)
-for name in ("index.html", "rally.js", "rally.css"):
+for name in ("index.html", "rally.js", "rally.css", "phone.html", "phone.js", "phone-link.js", "sensor.js"):
     shutil.copyfile(here / name, site / name)
 for name in ("motion.js", "worker.js", ".nojekyll"):
     shutil.copyfile(web / name, site / name)

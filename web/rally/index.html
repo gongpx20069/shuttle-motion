@@ -4,12 +4,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>最后一拍 · 徒手体感版</title>
 <link rel="icon" href="game/mark.svg">
-<link rel="stylesheet" href="rally.css?v=arms">
+<link rel="stylesheet" href="rally.css?v=phones">
 <header>
   <strong>最后一拍 · 体感版</strong>
   <button id="solo" aria-pressed="true">单人</button>
   <button id="duel" aria-pressed="false">双人</button>
   <button id="camera">开启体感</button>
+  <button id="phones" hidden>手机体感</button>
   <button id="hand1">P1 右手</button>
   <button id="hand2" hidden>P2 右手</button>
   <button id="fullscreen">全屏</button>
@@ -20,6 +21,10 @@
     <video muted playsinline></video>
     <canvas id="arms" aria-hidden="true"></canvas>
   </aside>
+  <section id="pairing" hidden aria-label="手机手柄配对二维码">
+    <figure><img alt="P1 配对二维码"><figcaption>P1 扫码</figcaption></figure>
+    <figure><img alt="P2 配对二维码"><figcaption>P2 扫码</figcaption></figure>
+  </section>
 </main>
 <footer>
   <div id="motions" aria-live="polite" hidden>
@@ -30,5 +35,5 @@
   <a href="https://bearcoder6.github.io/BadmintonWorld-Play/" target="_blank" rel="noopener noreferrer">Bearcoder6 原版</a>
   <a href="game/credits.txt" target="_blank" rel="noopener noreferrer">版权与鸣谢</a>
 </footer>
-<script type="module" src="rally.js?v=zones"></script>
+<script type="module" src="rally.js?v=phones"></script>
 </html>

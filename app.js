@@ -1,6 +1,6 @@
-import {arena} from "./arena.js?v=court2";
-import {Match, sides} from "./match.js?v=court2";
-import {Detector, arm, slots} from "./motion.js?v=arena";
+import {arena} from "./arena.js?v=motion3";
+import {Match, sides} from "./match.js?v=motion3";
+import {MotionInput} from "./motion.js?v=motion3";
 
 const $ = id => document.getElementById(id);
 const court = $("court");
@@ -8,7 +8,7 @@ const colors = ["#63e9ff","#ff956d"];
 const video = document.querySelector("video");
 const preview = document.querySelector("aside");
 const overlay = $("arms").getContext("2d");
-const detectors = [new Detector(),new Detector()];
+const motion = new MotionInput();
 const left = [false,false];
 let duel = false, camera = null, game = new Match(false), paused = false;
 let delegate = "CPU";
@@ -45,10 +45,10 @@ function hold(now) {
     const countdown = Math.ceil((camera.ready-now)/1000);
     return countdown>0 ? `准备 ${countdown}` : "";
 }
-function input(i,gesture,direction=0) {
+function input(i,gesture,direction=0,fromCamera=false) {
     const now = performance.now();
     if (hold(now)) return;
-    const result = game.input(i,gesture,direction);
+    const result = game.input(i,gesture,direction,fromCamera);
     $("feedback").textContent = `P${i+1} ${gesture} · ${result}`;
     feedbackUntil = now + (result==="等待电脑出球" ? 440 : 1250);
 }
@@ -64,7 +64,7 @@ function animate(now) {
     }
     render(game,dt,left,now-start>=1000 ? frames*1000/(now-start) : 0);
     const {near,far} = game.state.score;
-    const labels = {score:`P1　${near} : ${far}　${game.names.far}`,cue:message || game.cue,
+    const labels = {score:`P1　${near} : ${far}　${game.names.far}`,cue:message || (camera && game.motionCue) || game.cue,
         hit:game.lastHit,rally:`${game.state.rallyHits} 拍`};
     for (const [id,value] of Object.entries(labels)) if ($(id).textContent !== value) $(id).textContent=value;
     frames++;
@@ -82,32 +82,30 @@ requestAnimationFrame(animate);
 function processPoses({poses, ms}) {
     samples++;
     latency += performance.now()-ms;
-    const arms = slots(poses,duel).map((p,i) => arm(p,left[i],video.videoWidth/video.videoHeight));
+    const hands = duel ? left : [left[0]];
+    const arms = motion.frame({poses,ms},video.videoWidth/video.videoHeight,hands,hands.map((_,i)=>game.atNet(i)));
     overlay.clearRect(0,0,320,240);
     if (duel) {
         overlay.fillStyle = "#ffffffaa";
         overlay.fillRect(159,0,2,240);
     }
-    if (arms.every(Boolean)) {
+    const playing = camera.ready && ms>=camera.ready;
+    if (arms.every(a=>playing && duel ? a.present : a.points)) {
         camera.seen = ms;
         camera.since ??= ms;
         if (!camera.ready && ms-camera.since >= 500) camera.ready = performance.now()+3000;
-    } else if (!camera.ready || ms-camera.seen >= 500) {
+    } else if (!playing || ms-camera.seen >= 500) {
         camera.since = camera.ready = null;
     }
-    const feedback = arms.map((p,i) => {
-        const detector = detectors[i];
-        const swing = detector.update(p,ms,game.atNet(i));
-        game.players[sides[i]].high = detector.ready === "高位";
-        if (!p) return `P${i+1} 请入镜`;
+    const feedback = arms.map(({points,high,swing,phase},i) => {
+        game.players[sides[i]].high = high;
+        if (!points) return `P${i+1} ${phase}`;
         overlay.strokeStyle = colors[i];
         overlay.lineWidth = 5;
         overlay.beginPath();
-        for (const point of p.points) overlay.lineTo(point.x*320,point.y*240);
+        for (const point of points) overlay.lineTo(point.x*320,point.y*240);
         overlay.stroke();
-        if (swing) input(i,swing.shot,swing.direction);
-        const phase = detector.ready ? detector.ready+(detector.start ? "挥拍" : "架拍") :
-            (ms < detector.until ? "收拍" : "等待架拍");
+        if (swing && camera.ready && ms>=camera.ready) input(i,swing.shot,swing.direction,true);
         return `P${i+1} ${phase}`;
     });
     status(feedback.join("　·　"));
@@ -123,7 +121,7 @@ function stopCamera(text) {
     video.srcObject = null;
     preview.hidden = $("preview").hidden = true;
     $("camera").textContent = "开启体感";
-    detectors.forEach(d => d.reset());
+    motion.reset();
     status(text);
 }
 
@@ -154,7 +152,7 @@ async function startCamera() {
         if (camera !== session) return;
         preview.hidden = $("preview").hidden = false;
         $("preview").textContent = "隐藏预览";
-        const worker = session.worker = new Worker("./worker.js");
+        const worker = session.worker = new Worker("./worker.js?v=motion3");
         worker.onerror = fail;
         // Request the next frame only after the previous inference has returned.
         const capture = async () => {
@@ -204,7 +202,7 @@ function openCourt(twoPlayers) {
     if (reopen) stopCamera("切换模式");
     duel = twoPlayers;
     game = new Match(duel,$("difficulty").value);
-    detectors.forEach(d => d.reset());
+    motion.reset();
     setPaused(settings.open);
     $("feedback").textContent="";
     $("difficulty").hidden=duel;
@@ -253,7 +251,7 @@ for (let i=0;i<2;i++) {
     const button = $("hand"+(i+1));
     button.onclick = () => {
         left[i] = !left[i];
-        detectors[i].reset();
+        motion.reset(i);
         game.players[sides[i]].high = false;
         button.textContent = `P${i+1} ${left[i] ? "左手" : "右手"}`;
     };

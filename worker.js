@@ -7,7 +7,7 @@ self.onmessage = async ({data}) => {
             const {FilesetResolver, PoseLandmarker} = await import(`${base}/vision_bundle.mjs`);
             const files = await FilesetResolver.forVisionTasks(`${base}/wasm`);
             const create = delegate => PoseLandmarker.createFromOptions(files, {
-                baseOptions: {modelAssetPath: new URL("pose_landmarker_lite.task",location.href).href, delegate},
+                baseOptions: {modelAssetPath: data.model ?? new URL("pose_landmarker_lite.task",location.href).href, delegate},
                 runningMode: "VIDEO", numPoses: data.players
             });
             let delegate = data.delegate;

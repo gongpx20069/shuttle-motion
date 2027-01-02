@@ -1,6 +1,6 @@
 import * as T from "./three.module.min.js";
 import {athlete} from "./athlete.js?v=court2";
-import {sides,receiver} from "./match.js?v=court2";
+import {sides,receiver} from "./match.js?v=motion3";
 
 export function arena(canvas) {
     const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:false});

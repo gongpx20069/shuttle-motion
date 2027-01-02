@@ -2,9 +2,12 @@ import {MotionInput} from "./motion.js";
 
 const $ = id => document.getElementById(id);
 const frame = $("game"), video = document.querySelector("video");
+const preview = $("preview"), canvas = $("arms"), pen = canvas.getContext("2d");
 const motion = new MotionInput();
 const hands = [false,false];
 const sides = [1,-1];
+const colors = ["#64dcff","#ff9d7c"];
+const actionLabels = {高远:"高远球",挑球:"挑球",杀球:"杀球",平推:"平抽／推球",吊球:"吊球",轻放:"轻放",勾对角:"勾对角"};
 const shots = {高远:"CLEAR",挑球:"LIFT",杀球:"SMASH",平推:"PUSH",吊球:"SOFT",轻放:"SOFT",勾对角:"CROSS"};
 const feedback = {already:"本拍已接收",waiting:"等对手出球",timing:"请等来球再挥拍",
     "off-turn":"未轮到你","no-game":"请先在球场开始比赛",unsupported:"请使用单打或自由练习",blocked:"球场暂不接收挥拍"};
@@ -12,13 +15,56 @@ let duel = false, camera, loaded = false;
 const status = text => { if ($("status").textContent!==text) $("status").textContent=text; };
 const game = () => frame.contentWindow;
 
+function drawArms(arms) {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    const w = Math.round(width*devicePixelRatio), h = Math.round(height*devicePixelRatio);
+    if (canvas.width!==w) canvas.width = w;
+    if (canvas.height!==h) canvas.height = h;
+    pen.setTransform(w/width,0,0,h/height,0,0);
+    pen.clearRect(0,0,width,height);
+    if (duel) {
+        pen.strokeStyle = "#ffffff99";
+        pen.lineWidth = 1;
+        pen.beginPath();
+        pen.moveTo(width/2,0);
+        pen.lineTo(width/2,height);
+        pen.stroke();
+    }
+    for (const [i,{points}] of arms.entries()) {
+        pen.fillStyle = pen.strokeStyle = colors[i];
+        if (duel) {
+            pen.font = "bold 12px system-ui";
+            pen.fillText(`P${i+1}`,width/2*i+5,15);
+        }
+        if (!points) continue;
+        const joint = points.map(p=>[(1-p.x)*width,p.y*height]);
+        pen.lineWidth = 2.5;
+        pen.lineJoin = "round";
+        pen.beginPath();
+        pen.moveTo(...joint[0]);
+        for (const p of joint.slice(1)) pen.lineTo(...p);
+        pen.stroke();
+        for (const [x,y] of joint) {
+            pen.beginPath();
+            pen.arc(x,y,3,0,2*Math.PI);
+            pen.fill();
+        }
+    }
+}
+
+function showAction(i,shot,result) {
+    const detail = result.startsWith("queued:") ? result.slice(7) : feedback[result] ?? result;
+    $(`motion${i+1}`).textContent = `P${i+1} 识别：${actionLabels[shot]} · 球场：${detail}`;
+}
+
 function stop(text) {
     const session = camera;
     camera = null;
     session?.worker?.terminate();
     session?.stream?.getTracks().forEach(track=>track.stop());
     video.srcObject = null;
-    video.hidden = true;
+    preview.hidden = $("motions").hidden = true;
     motion.reset();
     if (loaded) game().shuttleMotionEnable(false);
     $("camera").textContent = "开启体感";
@@ -51,6 +97,7 @@ function onFrame(session, data) {
     const bridge = game();
     const arms = motion.frame(data,video.videoWidth/video.videoHeight,players,
         players.map((_,i)=>bridge.shuttleMotionAtNet(sides[i])));
+    drawArms(arms);
     if (duel) {
         if (arms.every(arm=>session.ready ? arm.present : arm.points)) {
             session.lastSeen = ms;
@@ -66,21 +113,31 @@ function onFrame(session, data) {
             session.ready = false;
         }
     }
+    if (session.pending) {
+        const result = bridge.shuttleMotionResult();
+        if (result) {
+            showAction(0,session.pending,result);
+            session.pending = null;
+        }
+    }
     for (const [i,arm] of arms.entries()) {
         bridge.shuttleMotionOverhead(arm.high,sides[i]);
-        if (!arm.swing || document.hidden || (duel && (!session.ready || ms<session.playAt))) continue;
+        if (!arm.swing || document.hidden) continue;
         const {shot,direction} = arm.swing;
+        if (duel && (!session.ready || ms<session.playAt)) {
+            showAction(i,shot,"尚未开球");
+            continue;
+        }
         const result = bridge.shuttleMotionSwing(shots[shot],direction,sides[i]);
-        const detail = result.startsWith("queued:") ? result.slice(7) : feedback[result] ?? result;
-        status(`P${i+1} ${shot} · ${detail}`);
-        session.feedbackUntil = ms+850;
+        if (!duel) session.pending = result==="waiting" ? shot : null;
+        showAction(i,shot,result);
     }
-    if (ms >= session.feedbackUntil) status(arms.map((arm,i)=>`P${i+1} ${arm.phase}`).join("　·　"));
+    status(arms.map((arm,i)=>`P${i+1} ${arm.phase}`).join("　·　"));
 }
 
 async function start() {
     if (!loaded || camera) return;
-    const session = camera = {feedbackUntil:0};
+    const session = camera = {};
     $("camera").textContent = "关闭体感";
     status("请允许摄像头访问");
     const fail = error => {
@@ -97,7 +154,10 @@ async function start() {
         video.srcObject = stream;
         await video.play();
         if (session!==camera) return;
-        video.hidden = false;
+        preview.hidden = $("motions").hidden = false;
+        $("motion1").textContent = "P1 等待识别动作";
+        $("motion2").textContent = "P2 等待识别动作";
+        $("motion2").hidden = !duel;
         status("正在加载姿态模型…");
         const worker = session.worker = new Worker("./worker.js");
         worker.onerror = fail;

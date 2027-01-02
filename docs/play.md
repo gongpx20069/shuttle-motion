@@ -6,6 +6,8 @@
 
 打开[最后一拍体感版](https://gongpx20069.github.io/shuttle-motion/rally/)，在原版画面上方选单人或双人，再点「开启体感」。单人在原版菜单开始单打或自由练习；双人用同一个摄像头，镜像左边 P1、右边 P2。两边自动走位，不自动击球。全程徒手，肩、肘、腕保持入镜；头顶球先架拍，身前球直接短挥。网页不需要插件或 APK。
 
+右上角的镜像预览会画出识别到的双肩和挥拍侧肘腕，蓝色为 P1，橙色为 P2。底部保留每位玩家最近一次识别到的动作，并显示球场接收结果。同一个动作可能因来球高度和站位不同，变成不同球路。
+
 ## 原站单人体感插件
 
 在电脑 Chrome 或 Edge 安装 Tampermonkey，按扩展提示允许用户脚本，安装 [Shuttle Motion 脚本](https://raw.githubusercontent.com/gongpx20069/shuttle-motion/gh-pages/shuttle-motion.user.js)。刷新[原站](https://bearcoder6.github.io/BadmintonWorld-Play/)，选择「智能跑位」，点击右下角「开启体感」，允许摄像头访问，选惯用手。首次使用需要联网加载识别组件和模型；插件在本机处理画面。关闭体感会释放摄像头。

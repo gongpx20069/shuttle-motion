@@ -10,10 +10,12 @@ export function arm(points, left, aspect) {
         ex:(e.x-s.x)*aspect/span, ey:(e.y-s.y)/span, ed:(s.z-e.z)*aspect/span, points:[other,s,e,w]};
 }
 
+export const duelGap = .1;
+
 export function slots(poses, duel) {
     if (!duel) return [poses[0]];
     return [1,-1].map(side => {
-        const candidates = poses.filter(p => side * (p[11].x + p[12].x - 1) >= .1);
+        const candidates = poses.filter(p => side * (p[11].x + p[12].x - 1) >= duelGap);
         return candidates.length === 1 ? candidates[0] : null;
     });
 }

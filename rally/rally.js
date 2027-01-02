@@ -1,4 +1,4 @@
-import {MotionInput} from "./motion.js";
+import {MotionInput, duelGap} from "./motion.js?v=zones";
 
 const $ = id => document.getElementById(id);
 const frame = $("game"), video = document.querySelector("video");
@@ -24,19 +24,18 @@ function drawArms(arms) {
     pen.setTransform(w/width,0,0,h/height,0,0);
     pen.clearRect(0,0,width,height);
     if (duel) {
-        pen.strokeStyle = "#ffffff99";
-        pen.lineWidth = 1;
+        const middle = width/2, gap = width*duelGap;
+        pen.fillStyle = "#071321b3";
+        pen.fillRect(middle-gap/2,0,gap,height);
+        pen.strokeStyle = "#ffffffdf";
+        pen.lineWidth = 1.5;
         pen.beginPath();
-        pen.moveTo(width/2,0);
-        pen.lineTo(width/2,height);
+        pen.moveTo(middle,0);
+        pen.lineTo(middle,height);
         pen.stroke();
     }
     for (const [i,{points}] of arms.entries()) {
         pen.fillStyle = pen.strokeStyle = colors[i];
-        if (duel) {
-            pen.font = "bold 12px system-ui";
-            pen.fillText(`P${i+1}`,width/2*i+5,15);
-        }
         if (!points) continue;
         const joint = points.map(p=>[(1-p.x)*width,p.y*height]);
         pen.lineWidth = 2.5;
@@ -49,6 +48,17 @@ function drawArms(arms) {
             pen.beginPath();
             pen.arc(x,y,3,0,2*Math.PI);
             pen.fill();
+        }
+    }
+    if (duel) {
+        pen.font = "bold 11px system-ui";
+        pen.textAlign = "center";
+        for (const [i,color] of colors.entries()) {
+            const x = width*(i===0 ? .225 : .775);
+            pen.fillStyle = "#071321e0";
+            pen.fillRect(x-22,3,44,16);
+            pen.fillStyle = color;
+            pen.fillText(i===0 ? "P1 左侧" : "P2 右侧",x,15);
         }
     }
 }
@@ -85,7 +95,7 @@ function open(twoPlayers) {
         loaded = ready;
         $("camera").disabled = !ready;
         status(!ready ? "球场未加载，请刷新页面" : duel ?
-            "开启体感后，镜像左侧 P1、右侧 P2" : "在原版球场开始比赛，再开启体感");
+            "开启体感后，P1 站镜像左边，P2 站右边，避开中间隔带" : "在原版球场开始比赛，再开启体感");
         if (ready && reopen) start();
     };
     frame.src = "./game/index.html?web" + (duel ? "&duel" : "");

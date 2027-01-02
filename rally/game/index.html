@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover"/>
+<meta name="theme-color" content="#fff7e9"/>
+<title>最后一拍 RALLY 21</title>
+<link rel="icon" href="./mark.svg" type="image/svg+xml"/>
+<link rel="preload" href="./keyart7.webp" as="image"/>
+  <script type="module" crossorigin src="./assets/index-B9espSh7.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-pJTkdhy3.css">
+</head>
+<body>
+<canvas id="court"></canvas>
+<section id="home">
+  <div id="cover"><img id="photo" src="./keyart7.webp" fetchpriority="high" alt=""/></div>
+  <header><div class="brand"><img alt="" src="./mark.svg"/><span>BADMINTON</span></div></header>
+  <main>
+    <h1 aria-label="最后一拍 RALLY 21">
+      <svg viewBox="0 0 432 111" fill="currentColor" class="masthead" aria-hidden="true">
+        <g transform="translate(15.6 1) skewX(-11.5)" fill-rule="evenodd">
+          <path d="M0 0H45Q64 0 64 18V30Q64 45 49 48L60 75H37L25 51H22V75H0ZM22 17V34H37Q42 34 42 29V22Q42 17 37 17Z"/>
+          <path d="M64 75 86 0H116L137 75H114L111 62H89L86 75ZM93 46H107L100 17Z"/>
+          <path d="M140 0H163V56H191V75H140ZM196 0H219V56H243V75H196Z"/>
+          <path d="M222 0H247L259 28L271 0H295L270 48V75H247V48Z"/>
+          <g fill="var(--vermilion)">
+            <path d="M310 24V18Q310 0 330 0H355Q374 0 374 18V26Q374 38 361 44L333 57H374V75H309V62Q309 49 323 42L348 29Q352 27 352 24V21Q352 17 347 17H336Q332 17 332 21V24Z"/>
+            <path d="M379 12 398 0H415V75H392V24L379 31Z"/>
+          </g>
+        </g>
+        <g transform="translate(-6 0) skewX(-5)">
+          <text x="232" y="106" text-anchor="middle" font-family="BW Display, sans-serif" font-weight="700" font-size="25" letter-spacing="13">最后一拍</text>
+        </g>
+        <path d="M4 96H111L109 98H4ZM309 96H416V98H307Z"/>
+      </svg>
+    </h1>
+    <div id="modes" role="group" aria-label="比赛模式">
+      <button id="singles" aria-pressed="true"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m6 18 7.5 7.5-1.8 1.8a5.3 5.3 0 0 1-7.5-7.5ZM8 15l7-12 8 2 4 4 2 8-12 7ZM11 18 22 5M14 21 27 10"/></svg>单打比赛</button>
+      <button id="practice" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="20" cy="12" rx="7.5" ry="10.5" transform="rotate(45 20 12)"/><path d="M14 18 3 29M17 9l6 6M14 12l6 6M17 15l6-6"/><path stroke-width="4" d="M4 28 8 24"/></svg>自由练习</button>
+      <button id="placement" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="3"/><path d="M2 16h6M24 16h6M16 2v6M16 24v6"/></svg>落点挑战</button>
+      <button id="tour" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4h16v9a8 8 0 0 1-16 0ZM8 7H3c0 6 1 9 5 10M24 7h5c0 6-1 9-5 10M16 21v6M9 28h14"/></svg>公开赛</button>
+    </div>
+    <div id="choices"></div>
+    <div class="actions" role="group" aria-label="开始游戏" aria-describedby="tip">
+      <button id="play" class="primary"><b>开始比赛</b><small>单局 21 分制</small><i data-icon="go"></i></button>
+      <button id="train" class="primary" hidden><b>开始练习</b><small>不限回合</small><i data-icon="go"></i></button>
+      <button id="cupPlay" class="primary" hidden><b>查看赛程</b><small>3 轮 · 7 分制</small><i data-icon="go"></i></button>
+      <button id="targetPlay" class="primary" hidden><b>开始挑战</b><small>12 球</small><i data-icon="go"></i></button>
+      <button id="learn"><span>新手跟练</span></button>
+    </div>
+    <div id="error" hidden></div>
+  </main>
+  <a id="supportAuthor" href="https://github.com/Bearcoder6/BadmintonWorld-Play" target="_blank" rel="noopener noreferrer" aria-label="免费支持作者，在新标签页打开 GitHub 试玩仓库，点击 Star">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.2 3 6.3 7 1-5 5 1.2 7L12 18.2 5.8 21.5 7 14.5l-5-5 7-1Z"/></svg>
+    免费支持作者<span>GitHub Star</span>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
+  </a>
+  <footer><i data-icon="mouse" id="pointerIcon"></i><span id="tip">按住鼠标左键滑动挥拍，划得越长，击球越有力</span></footer>
+</section>
+<dialog id="draw" aria-labelledby="tourTitle"></dialog>
+<dialog id="courtRecovery" aria-labelledby="recoveryTitle" aria-describedby="recoveryNote">
+  <h2 id="recoveryTitle" aria-live="polite"></h2>
+  <p id="recoveryNote"></p>
+  <button type="button" hidden></button>
+</dialog>
+<div id="intro" hidden><div class="introCard"><div id="opener"></div><strong></strong><span></span><p></p></div><button id="skip" type="button">跳过<i data-icon="go"></i></button></div>
+<aside id="retryLead" hidden><div><b></b><span></span></div><small>先看回放，等对手触球后再划动</small><i></i></aside>
+<section id="hud" hidden>
+  <div id="handOff" hidden>现在划动</div>
+  <div id="fps" hidden></div>
+  <aside id="coach" hidden><small>新手跟练</small><b></b><strong></strong><div></div></aside>
+  <svg id="stencil" style="display:none" aria-label="跟着白点滑动"></svg>
+  <aside id="lesson" hidden><b></b><p></p><button id="toReport">返回复盘</button></aside>
+  <aside id="score">
+    <div class="scTitle" id="mode"></div>
+    <div class="row"><b>你</b><small>R01</small><span>●</span><em>0</em></div>
+    <div class="row"><b>对手</b><small>R04</small><span>●</span><em>0</em></div>
+    <div id="burst29" role="meter" aria-label="起跳与冲刺体力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" title="起跳和冲刺共用体力，每次消耗一格">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1h5L9.2 6H14L4 16l2.6-7H2Z"/></svg>
+      <div><b></b></div>
+    </div>
+    <div id="rally"></div>
+    <div id="pointAlert" hidden></div>
+  </aside>
+  <aside id="challenge" hidden>
+    <span>落点挑战</span><strong></strong><small></small>
+    <div id="attempts" aria-label="挑战进度"></div><p></p>
+    <svg id="zoneMap" viewBox="-3 -7.16 6 7.6" aria-label="目标和落点">
+      <rect x="-2.59" y="-6.7" width="5.18" height="6.7" fill="#075a54" stroke="#c0dfdc" stroke-width=".06"/>
+      <path d="M0-6.7 V-1.98 M-2.59-1.98 H2.59 M-2.59-5.94 H2.59" fill="none" stroke="#8abcd0" stroke-width=".04"/>
+      <path d="M-2.79 0H2.79" stroke="#fff" stroke-width=".105"/>
+      <circle id="area" r=".84" fill="#ffaf436b" stroke="#ffb04a" stroke-width=".095"/>
+      <circle id="bull" r=".22" fill="#ffbd60"/>
+      <circle id="arrowMark" r=".175" stroke="#011022" stroke-width=".07" fill="white"/>
+    </svg>
+  </aside>
+  <button id="drill" hidden title="切换练习内容 (T)"><i data-icon="train"></i><span></span><i data-icon="right"></i></button>
+  <div id="telemetry"><p></p><strong></strong><small> km/h</small><em></em></div>
+  <span id="home28" class="origin28" hidden aria-hidden="true"></span>
+  <button id="jump" aria-label="起跳" title="空格起跳，接着滑动击球" hidden><i data-icon="up"></i><span>起跳</span><small>按住滑动</small><kbd>空格</kbd><b></b></button>
+  <div id="cue" role="status" aria-atomic="true"><strong></strong><div></div></div>
+  <div id="meter" hidden><span></span><b></b><i></i></div>
+  <div id="stick" hidden><div></div></div>
+  <div id="result" role="status" aria-atomic="true" hidden><b></b><p></p></div>
+</section>
+<canvas id="ink"></canvas>
+<nav>
+  <button id="players" class="icon" aria-label="球员配置"><i data-icon="bot"></i><span>球员配置</span></button>
+  <div id="utility">
+  <button id="help" class="icon" aria-label="操作指南"><i data-icon="help"></i><span>操作指南</span></button>
+  <button id="sound" class="icon" title="关闭音效 (M)" aria-label="关闭音效"><i data-icon="volume"></i></button>
+  <button id="turnScreen" class="icon" type="button" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+      <path d="M3 7a5 5 0 0 1 5-5h5m-3.2 3L13 2m-3.2-3L13 2" transform="translate(0 2)"/>
+      <rect x="2.5" y="11" width="19" height="11" rx="2.5"/><path d="M18 15v3"/>
+    </svg><span>横屏</span>
+  </button>
+  <button id="full" class="icon" title="全屏 (F)" aria-label="全屏"><i data-icon="full"></i></button>
+  </div>
+  <button id="graphics" title="画面设置" aria-label="画面设置" class="icon"><i data-icon="settings"></i></button>
+  <button id="view" class="icon" title="切换视角 (V)" hidden><i data-icon="eye"></i><span>第三人称</span></button>
+  <button id="more" class="icon" aria-label="更多操作" title="更多操作" aria-controls="utility" aria-expanded="false" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+  <button id="pause" class="icon" title="暂停 (Esc)" aria-label="暂停" hidden><i data-icon="pause"></i></button>
+</nav>
+<dialog id="options" aria-labelledby="optionsTitle">
+  <header><h2 id="optionsTitle">画面设置</h2><button type="button" id="openNotices">素材许可</button><button id="optionsClose" class="icon" aria-label="关闭"><i data-icon="close"></i></button></header>
+  <button id="touchSetup" type="button" hidden><i data-icon="touch"></i>触控手感 <span></span><i data-icon="right"></i></button>
+  <div id="quality" role="group" aria-label="画质预设"></div>
+  <label><input type="checkbox" id="fpsToggle"/>显示帧率</label>
+  <label><input type="checkbox" id="films"/>赛前与得分特写</label>
+  <button class="primary" id="optionsDone">完成</button>
+</dialog>
+<dialog id="notices" aria-labelledby="noticesTitle">
+  <header><h2 id="noticesTitle">素材许可</h2><button id="closeNotices" type="button">返回</button></header>
+  <pre id="licenseText">最后一拍 · RALLY 21
+
+本网站供玩家在线体验游戏。原创游戏代码及美术的权利由各自权利人保留。
+第三方组件及素材按各自许可使用，完整声明见本文件下方。
+本作品与任何真实球员、赛事、俱乐部及器材品牌均无隶属或代言关系。
+
+This is the browser distribution of RALLY 21. No open-source
+license is granted for the original game code or original artwork.
+Third-party components retain their own licenses. Their notices follow.
+
+Human model and rig: Microsoft Rocketbox Avatar Library, m301.
+https://github.com/microsoft/Microsoft-Rocketbox
+GLB distribution: https://models.codelove.in/models/sports-male-02/
+Additional modelling, clothing and racket details are game-specific.
+Portraits are renders of the in-game models. The cover and crowd are
+generated images of fictional people. No broadcast video is included.
+
+Court materials: Poly Haven, Rubberized Track and Rubber Tiles (CC0).
+https://polyhaven.com/a/rubberized_track
+https://polyhaven.com/a/rubber_tiles
+https://polyhaven.com/license
+
+Fonts: subsets of Source Han Sans CN (Bold and Medium) and Barlow Condensed Bold.
+Their respective SIL Open Font Licenses are included below.
+Audio sources and processing are identified below.
+
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+RALLY 21 · court.wav
+
+The original recordings listed below are offered under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+Joseph SARDIN · BigSoundBank · Badminton: racket shuttlecock (#0537)
+https://bigsoundbank.com/badminton-racket-shuttlecock-s0537.html
+https://bigsoundbank.com/licenses.html
+
+14FPanskaBubik_Lukas · Freesound · Badminton hit.WAV
+https://freesound.org/people/14FPanskaBubik_Lukas/sounds/418533/
+
+tgerginov · Freesound · Running on a carpet over wood floor.wav
+https://freesound.org/people/tgerginov/sounds/638510/
+
+adegenerate · Freesound · 30 Sneaker Squeaks.wav
+https://freesound.org/people/adegenerate/sounds/71224/
+
+gladkiy · Freesound · 01 small group clapping - theatre OMNI mics.wav
+https://freesound.org/people/gladkiy/sounds/347034/
+
+OBXJohn · Freesound · Gym Lights Powering Up
+https://freesound.org/people/OBXJohn/sounds/262509/
+
+Editing included excerpting, mono conversion, resampling to 48 kHz,
+equalization, gain adjustments, fades and a crossfaded ambience loop.
+The recordings' authors do not sponsor or endorse this game.
+
+Copyright 2014-2025 Adobe (http://www.adobe.com/), with Reserved Font
+Name 'Source'. Source is a trademark of Adobe in the United States
+and/or other countries.
+
+This Font Software is licensed under the SIL Open Font License,
+Version 1.1.
+
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font
+creation efforts of academic and linguistic communities, and to
+provide a free and open framework in which fonts may be shared and
+improved in partnership with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply to
+any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software
+components as distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to,
+deleting, or substituting -- in part or in whole -- any of the
+components of the Original Version, by changing formats or by porting
+the Font Software to a new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION &amp; CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed,
+modify, redistribute, and sell modified and unmodified copies of the
+Font Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components, in
+Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the
+corresponding Copyright Holder. This restriction only applies to the
+primary font name as presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created using
+the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Copyright 2014-2025 Adobe (http://www.adobe.com/), with Reserved Font
+Name 'Source'. Source is a trademark of Adobe in the United States
+and/or other countries.
+
+This Font Software is licensed under the SIL Open Font License,
+Version 1.1.
+
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font
+creation efforts of academic and linguistic communities, and to
+provide a free and open framework in which fonts may be shared and
+improved in partnership with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply to
+any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software
+components as distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to,
+deleting, or substituting -- in part or in whole -- any of the
+components of the Original Version, by changing formats or by porting
+the Font Software to a new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION &amp; CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed,
+modify, redistribute, and sell modified and unmodified copies of the
+Font Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components, in
+Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the
+corresponding Copyright Holder. This restriction only applies to the
+primary font name as presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created using
+the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION &amp; CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Stroke templates derived from MultiSenseBadminton (Perception Neuron sensors).
+Seong et al., Scientific Data (2024). Dataset records CC0.
+https://doi.org/10.6084/m9.figshare.c.6725706.v1
+https://doi.org/10.1038/s41597-024-03144-z
+
+Poly Haven, Bi Stretch, Rubberized Track and Rubber Tiles (CC0)
+The MIT License
+
+Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+meshoptimizer decoder, MIT License
+Copyright (C) 2016-2024, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</pre>
+</dialog>
+<dialog id="thumb" aria-labelledby="thumbTitle">
+  <header><h2 id="thumbTitle">触控手感</h2><button id="thumbDone" type="button">完成</button></header>
+  <div id="thumbGrid">
+    <div class="thumbOptions">
+      <h3>挥拍手</h3>
+      <div id="handSide" role="group" aria-label="挥拍手">
+        <button data-hand="left">左手</button><button data-hand="right">右手</button>
+      </div>
+      <h3>满力划距</h3>
+      <div id="thumbTravel" role="group" aria-label="满力划距">
+        <button data-travel="short">短</button><button data-travel="normal">标准</button><button data-travel="long">长</button>
+      </div>
+    </div>
+    <div id="thumbTest">
+      <div><strong id="thumbRead">试划一次</strong><output id="thumbAmount"></output></div>
+      <canvas id="thumbPad" aria-label="触控力度试划区"></canvas>
+      <i id="thumbTarget"></i>
+    </div>
+  </div>
+  <button type="button" id="fitReach" hidden>调整竖屏键位<i data-icon="right"></i></button>
+  <p id="thumbHelp"></p>
+</dialog>
+<dialog id="reach28" aria-labelledby="reachTitle">
+  <header>
+    <button id="reachCancel" type="button">取消</button>
+    <button id="reachReset" type="button">还原</button>
+    <button id="reachDone" type="button">完成</button>
+  </header>
+  <h2 id="reachTitle">拖动动作键</h2>
+  <p>把起跳和冲刺放在拇指顺手的位置。<br>圆点是普通挥拍的建议起点。</p>
+  <div id="reachZone" aria-hidden="true">
+    <span class="origin28"></span><i></i>
+  </div>
+  <button id="reachMove" type="button" aria-label="拖动或用方向键移动起跳和冲刺键">起跳</button>
+</dialog>
+<dialog id="outfit" aria-labelledby="outfitTitle"></dialog>
+<dialog id="roster" aria-labelledby="rosterTitle">
+  <header><h2 id="rosterTitle">球员配置</h2>
+  <button id="openOutfit" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3a3.6 3.6 0 0 0 7 0L22 6.6l-2.6 5-2-1V21H6.6V10.6l-2 1L2 6.6Z"/></svg>我的装备</button><button id="rosterClose" class="icon" aria-label="完成"><i data-icon="close"></i></button></header>
+  <div class="teams"><section></section><section></section></div>
+  <div id="cast35" hidden></div>
+  <p>双方总能力相同，可自由搭配。</p>
+  <button id="rosterDone" class="primary">完成</button>
+</dialog>
+<div id="overlay" hidden>
+  <button id="touchPause" type="button" hidden><i data-icon="touch"></i>触控手感</button>
+  <article id="dialog">
+    <small id="state"></small>
+    <h2 id="headline"></h2>
+    <div id="pauseLine" hidden></div>
+    <button id="detailToggle" aria-expanded="false" aria-controls="pauseData" hidden>查看数据</button>
+    <div id="pauseData"><div id="stats"></div>
+      <div id="lastShot" hidden></div>
+      <label id="liveOption"><input type="checkbox" id="moreData">场上显示拍数、体力和球速</label>
+    </div>
+    <button id="continue" class="primary">继续比赛</button>
+    <div id="reports"><button id="rewind" class="secondary" hidden>慢放回看</button><button id="inspect" class="secondary" hidden>战术复盘</button></div>
+    <button id="seriesStart" class="secondary" hidden></button>
+    <button id="restart" class="secondary">重新开始</button>
+    <button id="back" class="plain">返回主菜单</button>
+  </article>
+</div>
+<dialog id="analysis" aria-labelledby="analysisTitle"></dialog>
+<div id="review" hidden>
+  <div id="reviewShot"></div>
+  <div id="orbitTools">
+    <button id="focusPlayer" aria-label="切换跟拍球员">跟拍自己</button>
+    <button id="footView" aria-pressed="false" aria-label="脚步特写">脚步</button>
+    <button id="wide" aria-label="拉远镜头">−</button>
+    <button id="homeCamera" aria-label="复位镜头">拖动旋转</button>
+    <button id="closeup" aria-label="推进镜头">＋</button>
+  </div>
+  <div id="beats"><button id="replayAudio" aria-label="开启回放音效" aria-pressed="false"><i data-icon="mute"></i></button><button id="prevHit" aria-label="上一次击球"><i data-icon="left"></i></button><button id="stepBack" hidden aria-label="上一帧">−1</button><button id="seekHit">定位触球</button><button id="stepAhead" hidden aria-label="下一帧">+1</button><button id="nextHit" aria-label="下一次击球"><i data-icon="right"></i></button><button id="strokeLoop" aria-label="循环播放这一拍" aria-pressed="false" title="单拍循环">循环</button></div>
+  <div class="transport">
+    <button id="stopMotion">暂停</button>
+    <button id="rate">0.5×</button>
+    <div id="filmTrack"><div id="contacts" aria-hidden="true"></div><input type="range" id="seek" min="0" max="1" value="0" step="1" aria-label="回放进度"/></div>
+    <button id="reviewCam">侧面近景</button>
+    <button id="exitReview">返回</button>
+  </div>
+</div>
+<div id="guide" hidden>
+  <article>
+    <header><h2>操作指南</h2><button class="icon" id="close" aria-label="关闭"><i data-icon="close"></i></button></header>
+    <div class="manual">
+      <div class="book">
+        <div id="tabs"></div>
+        <div id="moves"></div>
+        <div id="keys"><p><kbd>空格</kbd> 起跳或冲刺　<kbd>Q</kbd> 轻点　<kbd>V</kbd> 视角　<kbd>Esc</kbd> 暂停</p>
+        <p>按住左键划动，松开击球。WASD 跑位，Shift 冲刺。起跳或冲刺消耗一格体力。智能跑位下提前挥拍可自动冲刺。</p></div>
+      </div>
+      <div class="pad">
+        <canvas id="pad"></canvas>
+        <svg id="ghost" aria-hidden="true"></svg><div id="hint">沿虚线试划</div>
+        <div id="readout"></div>
+      </div>
+    </div>
+    <p class="footnote">直划打同路，斜划变线。划得越长，击球越有力。</p>
+  </article>
+</div>
+</body>
+</html>

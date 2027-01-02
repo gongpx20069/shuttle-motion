@@ -48,9 +48,11 @@ export class MotionInput {
             const p = arm(pose,hands[i],aspect);
             const detector = this.detectors[i];
             const swing = detector.update(p,ms,atNet[i]);
-            const phase = !p ? "请入镜" : detector.ready ? detector.ready+(detector.start ? "挥拍" : "准备") :
-                ms<detector.until ? "收拍" : "高球先架拍 · 身前直接挥";
-            return {points:p?.points,high:detector.ready==="高位",phase,swing};
+            const present = pose?.[11]?.visibility>=.5 || pose?.[12]?.visibility>=.5;
+            const phase = !p ? (present ? "请露出肩肘腕" : "请入镜") :
+                detector.ready ? detector.ready+(detector.start ? "挥拍" : "准备") :
+                ms<detector.until ? "收拍" : "等待动作";
+            return {points:p?.points,present,high:detector.ready==="高位",phase,swing};
         });
     }
 }

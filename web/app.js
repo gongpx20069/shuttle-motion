@@ -1,6 +1,6 @@
-import {arena} from "./arena.js?v=court2";
-import {Match, sides} from "./match.js?v=court2";
-import {MotionInput} from "./motion.js";
+import {arena} from "./arena.js?v=motion3";
+import {Match, sides} from "./match.js?v=motion3";
+import {MotionInput} from "./motion.js?v=motion3";
 
 const $ = id => document.getElementById(id);
 const court = $("court");
@@ -89,11 +89,12 @@ function processPoses({poses, ms}) {
         overlay.fillStyle = "#ffffffaa";
         overlay.fillRect(159,0,2,240);
     }
-    if (arms.every(a=>a.points)) {
+    const playing = camera.ready && ms>=camera.ready;
+    if (arms.every(a=>playing && duel ? a.present : a.points)) {
         camera.seen = ms;
         camera.since ??= ms;
         if (!camera.ready && ms-camera.since >= 500) camera.ready = performance.now()+3000;
-    } else if (!camera.ready || ms-camera.seen >= 500) {
+    } else if (!playing || ms-camera.seen >= 500) {
         camera.since = camera.ready = null;
     }
     const feedback = arms.map(({points,high,swing,phase},i) => {
@@ -151,7 +152,7 @@ async function startCamera() {
         if (camera !== session) return;
         preview.hidden = $("preview").hidden = false;
         $("preview").textContent = "隐藏预览";
-        const worker = session.worker = new Worker("./worker.js");
+        const worker = session.worker = new Worker("./worker.js?v=motion3");
         worker.onerror = fail;
         // Request the next frame only after the previous inference has returned.
         const capture = async () => {

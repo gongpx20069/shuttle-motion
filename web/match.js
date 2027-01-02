@@ -6,7 +6,7 @@ import {predictFlight} from "./core/physics.js";
 import {TICK_RATE} from "./core/constants.js";
 import {forecastFlight} from "./core/intercept.js";
 import {baseSpot} from "./core/footwork.js";
-import {autoSteps} from "./motion.js";
+import {autoSteps} from "./motion.js?v=motion3";
 
 const swingLead = .55;
 

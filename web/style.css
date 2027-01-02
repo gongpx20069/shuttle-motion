@@ -8,6 +8,8 @@ body {
   background:#08131f; color:#f6fbff; font:15px/1.55 system-ui,sans-serif;
 }
 main { display:contents }
+footer { grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0 12px; color:#a6b9ca; font-size:clamp(11px,1vw,13px) }
+footer a { padding:5px 0; text-underline-offset:3px }
 header, section, nav, h1, form { display:flex; align-items:center; gap:var(--gap) }
 header, main section { padding:clamp(5px,1.3vh,14px) var(--gap) }
 main section { grid-area:1/2 }

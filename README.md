@@ -4,7 +4,7 @@
 
 **[电脑浏览器版](https://gongpx20069.github.io/shuttle-motion/)** · **[下载安卓 APK](https://github.com/gongpx20069/shuttle-motion/releases/latest)**
 
-电脑打开网页就能玩中文 3D 版，不用下载 APK。也可以按空格发球试手感。
+网页版是个人非商业体感实验，使用开源比赛核心，无需插件或 APK。也可以按空格发球试手感。[Bearcoder6 的原版游戏](https://bearcoder6.github.io/BadmintonWorld-Play/) 是独立站点。
 
 选择单人或双人，点「开启体感」并允许摄像头访问。请徒手玩，留出挥臂空间。
 

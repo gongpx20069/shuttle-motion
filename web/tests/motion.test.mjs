@@ -121,6 +121,13 @@ test("two stationary players can prepare independently and swing without crossin
     assert.equal(near.swing.shot,"挑球");
     assert.equal(far.swing,undefined);
     assert.equal(far.phase,"低位准备");
+    const hidden = pose(.75,false,false);
+    hidden[16].visibility = .1;
+    const [occluded,missing] = motion.frame({poses:[hidden],ms:240},1,[false,true],[false,false]);
+    assert.equal(occluded.present,true);
+    assert.equal(occluded.swing,undefined);
+    assert.equal(occluded.points,undefined);
+    assert.equal(missing.present,false);
 });
 
 test("automatic pursuit precedes the camera swing window and recovery needs no input", () => {

@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>最后一拍 · 徒手体感版</title>
 <link rel="icon" href="game/mark.svg">
-<link rel="stylesheet" href="rally.css">
+<link rel="stylesheet" href="rally.css?v=arms">
 <header>
   <strong>最后一拍 · 体感版</strong>
   <button id="solo" aria-pressed="true">单人</button>
@@ -16,12 +16,19 @@
 </header>
 <main>
   <iframe title="最后一拍原版球场" id="game" allow="autoplay; fullscreen" allowfullscreen></iframe>
-  <video muted playsinline hidden aria-label="镜像相机预览"></video>
+  <aside id="preview" hidden aria-label="镜像相机预览">
+    <video muted playsinline></video>
+    <canvas id="arms" aria-hidden="true"></canvas>
+  </aside>
 </main>
 <footer>
+  <div id="motions" aria-live="polite" hidden>
+    <div id="motion1"></div>
+    <div id="motion2" hidden></div>
+  </div>
   <output id="status" role="status">正在加载原版球场…</output>
   <a href="https://bearcoder6.github.io/BadmintonWorld-Play/" target="_blank" rel="noopener noreferrer">Bearcoder6 原版</a>
   <a href="game/credits.txt" target="_blank" rel="noopener noreferrer">版权与鸣谢</a>
 </footer>
-<script type="module" src="rally.js"></script>
+<script type="module" src="rally.js?v=arms"></script>
 </html>

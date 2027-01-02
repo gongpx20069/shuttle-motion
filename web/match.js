@@ -5,6 +5,10 @@ import {opponentOf, signOf} from "./core/court.js";
 import {predictFlight} from "./core/physics.js";
 import {TICK_RATE} from "./core/constants.js";
 import {forecastFlight} from "./core/intercept.js";
+import {baseSpot} from "./core/footwork.js";
+import {autoSteps} from "./motion.js";
+
+const swingLead = .55;
 
 export const sides = ["near","far"];
 export const shotNames = {smash:"杀球",clear:"高远",drop:"吊球",hairpin:"放网",drive:"平抽",lob:"挑球",push:"推球"};
@@ -21,16 +25,16 @@ class MotionPlayer {
         this.aim = {x:0,y:0};
         // Holding in the stock controller auto-swings. Preparation must never hit by itself.
         this.holding = false;
-        // Keep the first swing for the entire forecast horizon, including long clears.
-        this.controls = new HumanController(side,this,{...ASSIST.easy,autoMove:1,buffer:4});
+        this.controls = new HumanController(side,this,{...ASSIST.easy,autoMove:0,buffer:4});
     }
     consumeSwing() {
         const pressed = this.pressed;
         this.pressed = false;
         return !!pressed;
     }
-    queue(gesture,direction) {
+    queue(gesture,direction,fromCamera=false) {
         if (this.queued) return false;
+        this.controls.assist.buffer = fromCamera ? swingLead : 4;
         this.shot = strokes[gesture];
         this.aim.x = direction * signOf(this.side) * .82;
         this.pressed = true;
@@ -39,7 +43,13 @@ class MotionPlayer {
     }
     poll(state) {
         const input = this.controls.poll(state);
-        if (state.phase === "rally" && receiver(state) === this.side) {
+        if (state.phase !== "rally") return input;
+        const receiving = receiver(state) === this.side;
+        const forecast = this.controls.forecast;
+        const target = !receiving ? baseSpot(this.side,state.lastShot,state.shuttle.pos.x) :
+            forecast?.outBy>.25 ? null : forecast?.best?.point;
+        Object.assign(input,autoSteps(state.players[this.side],target,signOf(this.side),receiving));
+        if (receiving) {
             input.prepare = !!this.high || this.queued === "杀球" || input.prepare;
             if (this.queued === "勾对角" || this.queued === "轻放") {
                 const x = this.controls.forecast?.best?.point.x ?? state.shuttle.pos.x;
@@ -84,7 +94,13 @@ export class Match {
         const queued = this.players[side]?.queued;
         return `${this.names[side]} ${queued ? "已接收 · "+queued : s.phase === "serve" ? "发球" : "接球"}`;
     }
-    input(i,gesture,direction=0) {
+    get motionCue() {
+        const side = receiver(this.state);
+        if (this.state.phase!=="rally" || !this.players[side] || this.players[side].queued) return "";
+        const time = this.approach(side)?.time;
+        return `${this.names[side]} · ${time<=swingLead ? "现在挥拍" : "自动走位，先架拍"}`;
+    }
+    input(i,gesture,direction=0,fromCamera=false) {
         const side = sides[i];
         const player = this.players[side];
         const s = this.state;
@@ -92,13 +108,17 @@ export class Match {
         if (gesture === "勾对角" && !this.atNet(i)) return "需在网前侧区接低球";
         if (receiver(s) !== side) {
             // A single-player stroke just before the computer hits belongs to the next ball.
-            if (!this.duel && i === 0 && receiver(s) === "far") {
+            if (!fromCamera && !this.duel && i === 0 && receiver(s) === "far") {
                 this.early = {gesture,direction,tick:s.tick};
                 return "等待电脑出球";
             }
             return "未轮到你";
         }
-        return player.queue(gesture,direction) ? "已接收" : "本拍已锁定";
+        if (fromCamera && s.phase==="rally" && !player.queued) {
+            const time = this.approach(side)?.time;
+            if (time===undefined || time>swingLead) return "太早，请重新架拍";
+        }
+        return player.queue(gesture,direction,fromCamera) ? "已接收" : "本拍已锁定";
     }
     advance(dt) {
         this.events.length = 0;

@@ -12,4 +12,5 @@ Shuttle Motion 安卓版基于 Bearcoder6 的 [《最后一拍 RALLY 21》](http
 - [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision)：浏览器版从 jsDelivr 加载固定版本的 JS 和 WASM。
 - [Pose Landmarker Lite 模型](https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite)：Apache-2.0，构建时下载并打包。
 - [世界羽联 Shuttle Time 教学手册](https://shuttletime.bwfbadminton.com/teacher-manual)：动作参考，不随游戏分发。
+- 徒手动作参考：[正手平抽](https://badminton-insight.com/how-to-hit-the-forehand-drive-in-badminton/)、[杀球](https://badminton-insight.com/how-to-smash-in-badminton/)、[网前扑球](https://badminton-insight.com/how-to-play-a-net-kill-in-badminton/)。用肩、肘、腕的相对轨迹近似出拍，不能判断真实拍面、握拍或球的旋转。
 - Badminton Insight：[高远球](https://badminton-insight.com/how-to-do-a-forehand-clear-in-badminton/)、[高远、吊球和杀球的共同准备](https://badminton-insight.com/how-to-play-an-attacking-punch-clear-in-badminton/)、[勾对角](https://badminton-insight.com/how-to-play-a-cross-court-net-shot-in-badminton/)、[挑球步法](https://badminton-insight.com/lifting-in-badminton/)。仅参考技术要点，动作阈值为游戏设定。

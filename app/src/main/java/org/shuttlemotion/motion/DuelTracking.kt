@@ -12,9 +12,11 @@ internal class DuelPresence {
     var ready = false
         private set
 
-    fun update(bothVisible: Boolean, ms: Long): Boolean {
+    fun update(bothArmsTracked: Boolean, ms: Long, bothPresent: Boolean = bothArmsTracked): Boolean {
         val previous = ready
-        if (bothVisible) {
+        // Require a full calibration, but don't pause a rally for a hidden racket arm.
+        val visible = if (ready) bothPresent else bothArmsTracked
+        if (visible) {
             val start = since ?: ms.also { since = it }
             lastSeen = ms
             if (ms - start >= 500) ready = true

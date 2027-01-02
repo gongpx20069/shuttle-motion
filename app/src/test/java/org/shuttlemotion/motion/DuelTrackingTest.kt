@@ -23,4 +23,17 @@ class DuelTrackingTest {
         assertFalse(presence.update(true, 1200))
         assertTrue(presence.update(true, 1700))
     }
+
+    @Test fun occludedArmCannotStartButDoesNotInterruptAnOngoingDuel() {
+        val presence = DuelPresence()
+        assertFalse(presence.update(false, 0, bothPresent = true))
+        assertFalse(presence.update(false, 600, bothPresent = true))
+        assertFalse(presence.update(true, 700))
+        assertTrue(presence.update(true, 1200))
+        assertFalse(presence.update(false, 1800, bothPresent = true))
+        assertTrue(presence.ready)
+        assertTrue(presence.update(false, 2300, bothPresent = false))
+        assertFalse(presence.ready)
+        assertFalse(presence.update(false, 3000, bothPresent = true))
+    }
 }

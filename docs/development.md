@@ -4,6 +4,8 @@
 
 ## 网页版与 GitHub Pages
 
+单独运行 `python web/plugin/build.py` 可生成 `web/build/shuttle-motion.user.js`。它仅包含本站的动作检测、推理线程和鼠标适配器，不包含原站游戏。可在原站「操作指南」对应区域的试划板核对球路。
+
 在仓库根目录使用 Python 3.9+ 和 Node.js 24，无需 Android SDK 或 npm 安装：
 
 ```powershell
@@ -16,7 +18,9 @@ python -m http.server 8080 --bind 127.0.0.1 --directory web\build
 
 网页独立运行，不依赖 APK。构建时核验固定版本的 Shuttle Rally 3D 和 Three.js，只转译 `src/core/` 中的比赛逻辑，保留两份 MIT 许可证。上游压缩包缓存在根目录 `build/web-deps/`，不发布上游画面、动画资源、界面或音频。
 
-[比赛控制](../web/match.js) 分别绑定近场和远场。单人远场使用 AI，双人两侧都有独立输入。高位架拍只设置准备状态，不开启长按自动挥拍。按当前球权锁定动作，球路反馈使用实际击球事件。[球员](../web/athlete.js) 和 [球馆](../web/arena.js) 用 Three.js 程序化构建。
+[体感模块](../web/motion.js) 不依赖渲染器。`MotionInput.frame` 接收关键点帧、画幅宽高比、各玩家惯用手和网前状态，按镜像分区输出独立的准备状态和挥拍事件。`autoSteps` 接收球员位置、预测击球点或回位点、场地方向（近场 1、远场 -1）和是否接球，只输出移动量，不触发击球。
+
+[比赛控制](../web/match.js) 分别绑定近场和远场。单人远场使用 AI，双人两侧都有独立输入。高位架拍只设置准备状态，不开启长按自动挥拍。体感回球在预测触球前 0.55 秒（比赛时间）内开放，过早挥拍不锁定本拍。按当前球权锁定动作，球路反馈使用实际击球事件。[球员](../web/athlete.js) 和 [球馆](../web/arena.js) 用 Three.js 程序化构建。
 
 两端共用 [模型配置](../shared/pose-model.json) 和 [图标](../shared/res/drawable/shuttle.xml)。网页构建会复用校验通过的本地模型，否则下载并核对 SHA-256。Android 直接引用共享矢量图，网页构建将其转换为 SVG。
 

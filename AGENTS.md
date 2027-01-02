@@ -23,6 +23,7 @@
 | 共享资源 | [姿态模型地址与摘要](shared/pose-model.json) · [羽毛球矢量图](shared/res/drawable/shuttle.xml) |
 | 浏览器界面与比赛 | [页面](web/index.html) · [样式](web/style.css) · [输入与相机](web/app.js) · [比赛控制](web/match.js) · [场馆](web/arena.js) · [球员模型](web/athlete.js) · [步法与挥拍](web/pose.js) |
 | 浏览器体感与构建 | [后台推理](web/worker.js) · [挥拍与分区](web/motion.js) · [动作与球路测试](web/tests/motion.test.mjs) · [静态站构建](web/build.py) · [核心转译](web/compile.mjs) |
+| 原站单人体感插件 | [安装](docs/play.md#原站单人体感插件) · [相机与控制](web/plugin/controller.js) · [鼠标映射](web/plugin/swipe.js) · [脚本打包](web/plugin/build.py) |
 | 安卓图标 | [自适应图标](app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml) · [旧版图标](app/src/main/res/mipmap-anydpi/ic_launcher.xml) |
 | 应用配置、依赖和资源打包 | [AndroidManifest.xml](app/src/main/AndroidManifest.xml) · [build.gradle.kts](app/build.gradle.kts) |
 

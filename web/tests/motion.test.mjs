@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Detector, slots} from "../motion.js";
+import {Detector, MotionInput, slots} from "../motion.js";
 import {Match, receiver} from "../build/match.js";
 import {StrokePose} from "../build/pose.js";
 
@@ -39,6 +39,21 @@ test("raising the elbow, a tracking gap and an unprepared arm do not trigger sho
     assert.equal(prepare(low).update({...low,y:.15,depth:.36},160).shot,"挑球");
 });
 
+test("a compact front drive needs no hold, but moving the whole arm or dropping an unprepared hand is not a smash", () => {
+    const front = {...high,y:.05,ey:.25};
+    const drive = new Detector(true);
+    drive.update({...front},0);
+    assert.equal(drive.update({...front,x:.72,ex:.48},75).shot,"平推");
+    const drift = new Detector(true);
+    drift.update({...front},0);
+    assert.equal(drift.update({...front,x:.72,ex:.82},75),undefined);
+    assert.equal(prepare(high).update({...high,y:.05,ey:.8},155),undefined);
+    const unprepared = new Detector(true);
+    unprepared.update({...high},0);
+    assert.equal(unprepared.update({...front},75),undefined);
+    assert.equal(unprepared.update({...low},310),undefined);
+});
+
 test("an extended high preparation can still become a smash, clear or drop", () => {
     const top = {...high,y:-1.1,ey:-.15,depth:.35};
     for (const [end,ms,expected] of [[{y:-.18},250,"杀球"],[{},260,"高远"],[{y:-.78},300,"吊球"]]) {
@@ -60,6 +75,25 @@ test("cross net requires a net opportunity, elbow tuck and relative forearm swee
     assert.deepEqual(slots([poses[0]],true),[null,poses[0]]);
 });
 
+test("original-site controls distinguish a stopped short smash, downward press and diagonal return", () => {
+    const ready = p => {
+        const detector = new Detector(true);
+        detector.update({...p},0);
+        detector.update({...p},80);
+        return detector;
+    };
+    const short = ready(high);
+    assert.equal(short.update({...high,y:-.28},145),undefined);
+    assert.equal(short.update({...high,y:-.27},205).shot,"点杀");
+    assert.equal(ready(high).update({...high,y:.1},165).shot,"杀球");
+    const front = {...low,y:.08,ey:.24};
+    assert.equal(ready(front).update({...front,y:.55},165,true).shot,"下压");
+    const slice = ready(front);
+    assert.equal(slice.update({...front,x:.56,y:.32},165,true),undefined);
+    assert.deepEqual(slice.update({...front,x:.35,y:.18},230,true),{shot:"搓球",direction:-1});
+    assert.equal(slice.update({...front,y:.6},300,true),undefined);
+});
+
 function until(game,condition) {
     for (let i=0;i<600;i++) {
         game.advance(1/60);
@@ -67,6 +101,45 @@ function until(game,condition) {
     }
     assert.fail(`超时: ${game.cue}`);
 }
+
+test("two stationary players can prepare independently and swing without crossing slots", () => {
+    const motion = new MotionInput();
+    const point = (x,y,z=0) => ({x,y,z,visibility:1});
+    const pose = (x,left,swing) => {
+        const p = [];
+        p[11] = point(x-.08,.4);
+        p[12] = point(x+.08,.4);
+        p[left ? 13 : 14] = point(x,.49);
+        p[left ? 15 : 16] = point(x,swing ? .41 : .55,swing ? -.07 : 0);
+        return p;
+    };
+    const frame = (ms,swing) => motion.frame({ms,poses:[pose(.25,true,false),pose(.75,false,swing)]},
+        1,[false,true],[false,false]);
+    frame(0,false);
+    frame(80,false);
+    const [near,far] = frame(160,true);
+    assert.equal(near.swing.shot,"挑球");
+    assert.equal(far.swing,undefined);
+    assert.equal(far.phase,"低位准备");
+});
+
+test("automatic pursuit precedes the camera swing window and recovery needs no input", () => {
+    const game = new Match(true,"normal",20);
+    const far = game.state.players.far;
+    const start = {x:far.x,z:far.z};
+    game.input(0,"高远",0,true);
+    until(game,s=>s.rallyHits===1);
+    assert.match(game.input(1,"高远",0,true),/太早/);
+    until(game,()=>game.motionCue.includes("现在挥拍"));
+    assert.ok(Math.hypot(far.x-start.x,far.z-start.z)>.25);
+    assert.equal(game.input(1,"高远",0,true),"已接收");
+    until(game,s=>s.rallyHits===2);
+    const depth = Math.abs(far.z);
+    until(game,()=>game.motionCue.includes("现在挥拍"));
+    assert.ok(Math.abs(far.z)<depth);
+    until(game,s=>s.phase==="point");
+    assert.equal(game.state.rallyHits,2);
+});
 
 test("no automatic duel return on high preparation, and neither player overwrites the other", () => {
     const game = new Match(true,"normal",23);

@@ -54,7 +54,18 @@ class StrokeTest {
         assertEquals(Swing(Stroke.PUSH, -1), prepare(mid).update(mid.copy(ms = 160, x = .85f)))
     }
 
-    @Test fun noSwingWithoutPreparationOrAfterTrackingGap() {
+    @Test fun compactFrontDriveNeedsNoHoldButWholeArmDriftIsIgnored() {
+        val front = high.copy(y = .05f, elbowY = .25f)
+        val detector = StrokeDetector()
+        assertNull(detector.update(front))
+        assertEquals(Swing(Stroke.PUSH, -1), detector.update(front.copy(ms = 75, x = .72f, elbowX = .48f)))
+        detector.reset()
+        assertNull(detector.update(front))
+        assertNull(detector.update(front.copy(ms = 75, x = .72f, elbowX = .82f)))
+        assertNull(prepare(high).update(high.copy(ms = 155, y = .05f, elbowY = .8f)))
+    }
+
+    @Test fun noOverheadSwingWithoutPreparationOrAfterTrackingGap() {
         val detector = StrokeDetector()
         assertNull(detector.update(high))
         assertNull(detector.update(low.copy(ms = 75)))

@@ -6,7 +6,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.Matrix
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
@@ -243,6 +242,8 @@ class MainActivity : ComponentActivity() {
                 }
                 val analyzer = ImageAnalysis.Builder()
                     .setTargetRotation(court.display?.rotation ?: Surface.ROTATION_0)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .setOutputImageRotationEnabled(true)
                     .setResolutionSelector(ResolutionSelector.Builder()
                         .setResolutionStrategy(ResolutionStrategy(Size(640, 480),
                             ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
@@ -259,6 +260,7 @@ class MainActivity : ComponentActivity() {
                     fpsStart = 0L
                     fpsFrames = 0
                     analysisFps = 0
+                    lastPreviewMs = -200L
                 }
                 analyzer.setAnalyzer(worker) { frame ->
                     frame.use {
@@ -306,10 +308,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun analyze(frame: ImageProxy, session: Int, players: List<Player>, presence: DuelPresence, tracker: PoseLandmarker) {
-        val bitmap = frame.toBitmap()
-        val rotation = frame.imageInfo.rotationDegrees
-        val upright = if (rotation == 0) bitmap else Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
-            Matrix().apply { postRotate(rotation.toFloat()) }, false)
+        // CameraX rotates into its own buffers before the single bitmap conversion.
+        val upright = frame.toBitmap()
         val ms = maxOf(lastTimestamp + 1, frame.imageInfo.timestamp / 1_000_000)
         lastTimestamp = ms
         val previewVersion = previewGeneration
@@ -321,9 +321,16 @@ class MainActivity : ComponentActivity() {
                 }
                 players.forEachIndexed { i, player ->
                     if (player.left != player.hand) player.reset()
-                    processPose(upright, slots[i], player, session, ms)
+                    processPose(upright, slots[i], player, session, ms, players.size == 1)
                 }
-                if (players.size == 2 && presence.update(players.all { it.tracked == true }, ms)) {
+                if (players.size == 2 && presence.update(
+                        bothArmsTracked = players.all { it.tracked == true },
+                        ms = ms,
+                        bothPresent = slots.all { pose ->
+                            pose != null && (pose[11].visibility().orElse(0f) >= .5f ||
+                                pose[12].visibility().orElse(0f) >= .5f)
+                        },
+                    )) {
                     val ready = presence.ready
                     runOnUiThread {
                         if (session == generation) {
@@ -339,18 +346,18 @@ class MainActivity : ComponentActivity() {
                     fpsFrames = 0
                     fpsStart = ms
                 }
-                if (previewVisible && ms - lastPreviewMs >= 83) {
+                val previewInterval = if (players.size == 2) 166 else 83
+                if (previewVisible && ms - lastPreviewMs >= previewInterval) {
                     postPreview(upright, slots, players, session, previewVersion, ms)
                 }
             }
         } finally {
             if (!upright.isRecycled) upright.recycle()
-            if (upright !== bitmap) bitmap.recycle()
         }
     }
 
     private fun processPose(
-        bitmap: Bitmap, points: List<NormalizedLandmark>?, player: Player, session: Int, ms: Long,
+        bitmap: Bitmap, points: List<NormalizedLandmark>?, player: Player, session: Int, ms: Long, solo: Boolean,
     ) {
         val left = player.hand
         val detector = player.detector
@@ -361,13 +368,15 @@ class MainActivity : ComponentActivity() {
         val wrist = points?.getOrNull(if (left) 15 else 16)
         val aspect = bitmap.width.toFloat() / bitmap.height
         val span = if (shoulder != null && other != null)
-            hypot((shoulder.x() - other.x()) * aspect, shoulder.y() - other.y()) else 0f
+            hypot(hypot((shoulder.x() - other.x()) * aspect, shoulder.y() - other.y()),
+                (shoulder.z() - other.z()) * aspect) else 0f
         val tracked = span > .06f && listOf(shoulder, other, elbow, wrist).all { it?.visibility()?.orElse(0f)?.let { v -> v >= .5f } == true }
         val stroke = if (tracked && wrist != null && shoulder != null && elbow != null) {
             detector.update(Arm(
                 ms, (wrist.x() - shoulder.x()) * aspect / span, (wrist.y() - shoulder.y()) / span,
                 (shoulder.z() - wrist.z()) * aspect / span,
                 (elbow.x() - shoulder.x()) * aspect / span, (elbow.y() - shoulder.y()) / span,
+                (shoulder.z() - elbow.z()) * aspect / span,
             ))
         } else {
             detector.reset()
@@ -377,11 +386,11 @@ class MainActivity : ComponentActivity() {
         player.tracked = tracked
         val overhead = detector.overheadReady
         val stanceChanged = overhead != previousOverhead
-        if (trackingChanged || stroke != null || stanceChanged) {
+        if ((trackingChanged && solo) || stroke != null || stanceChanged) {
             runOnUiThread {
                 if (session != generation || left != player.left) return@runOnUiThread
                 if (stanceChanged) court.setOverheadReady(overhead, player.side)
-                if (trackingChanged && !duel) status.text = if (tracked) "自动跑位 · 先架拍，再挥拍" else "请让双肩、挥拍肘和手腕入镜"
+                if (trackingChanged && !duel) status.text = if (tracked) "高球先架拍 · 身前直接挥" else "请让双肩、挥拍肘和手腕入镜"
                 if (stroke != null) {
                     court.swing(stroke.stroke, stroke.direction, player.side) { result ->
                         if (session != generation || left != player.left) return@swing

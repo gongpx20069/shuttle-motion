@@ -4,6 +4,10 @@
 
 ## 网页版与 GitHub Pages
 
+《最后一拍》体感网页版与旧「光羽」分别构建。安装 JDK 和 Android SDK 后，运行 `python web/rally/build.py`。它复用 APK 的 `:app:prepareRallyGame` 任务校验并准备固定版本的原游戏，然后在 `build/rally-web/` 生成网页外壳、原版资源和本地姿态模型。用 `python -m http.server 8080 --bind 127.0.0.1 --directory build/rally-web` 预览。体感外壳与游戏须由同一站点提供；外壳调用现有的游戏适配函数，不模拟鼠标。发布到 `gh-pages` 的 `rally/` 目录，不覆盖旧「光羽」的根目录，也不要将原版资源或构建产物加入 `main`。
+
+以下是旧「光羽」及原站用户脚本的构建方式。
+
 单独运行 `python web/plugin/build.py` 可生成 `web/build/shuttle-motion.user.js`。它仅包含本站的动作检测、推理线程和鼠标适配器，不包含原站游戏。可在原站「操作指南」对应区域的试划板核对球路。
 
 在仓库根目录使用 Python 3.9+ 和 Node.js 24，无需 Android SDK 或 npm 安装：

@@ -124,6 +124,10 @@
         result = null;
     };
     globalThis.shuttleMotionResult = () => result;
+    globalThis.shuttleMotionAtNet = side => {
+        const point = yt?.catchAt?.p;
+        return !!point && yt.phase === "flight" && turn(yt) === side && Math.abs(point.z) < 2.05;
+    };
 
     globalThis.shuttleMotionSwing = (stroke, direction = 0, side = 1) => {
         const game = yt;
@@ -164,6 +168,9 @@
                 case "SOFT":
                     input = swipe(0, 0);
                     if (!serving && !high && !net) input.gesture = "soft";
+                    break;
+                case "CROSS":
+                    input = !serving && net ? swipe((aim || -Math.sign(contact.x) || 1) * 25, 0) : swipe(0, 0);
                     break;
                 default:
                     return "blocked";
@@ -271,7 +278,11 @@
             U("stats").textContent = `P1  ${yt.score.join(" : ")}  P2　最长回合 ${yt.best} 拍`;
         };
         U("restart").onclick = startDuel;
-        U("back").onclick = () => location.assign("./exit-duel");
+        U("back").onclick = () => {
+            if (new URL(location.href).searchParams.has("web") && parent !== window) {
+                parent.dispatchEvent(new parent.Event("shuttle-motion-exit-duel"));
+            } else location.assign("./exit-duel");
+        };
         un = false;
         ai = 0;
         startDuel();
